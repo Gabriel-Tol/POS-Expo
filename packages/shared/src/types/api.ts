@@ -24,3 +24,27 @@ export type NoteDto = {
 };
 
 export type AdminNoteDto = NoteDto & { ownerName: string; ownerEmail: string };
+
+export type TransactionItemDto = {
+  id: string;
+  productId: string | null;
+  productName: string;
+  price: number;
+  qty: number;
+};
+
+export type TransactionDto = {
+  id: string;
+  noReceipt: string;
+  total: number;
+  amountPaid: number;
+  change: number;
+  soldAt: string;
+  createdAt: string;
+  items: TransactionItemDto[];
+};
+
+export type SyncTransactionsResult = {
+  accepted: string[];
+  duplicates: string[];
+};
