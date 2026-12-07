@@ -8,6 +8,7 @@ import { StatusBar } from "expo-status-bar";
 import { useColorScheme } from "nativewind";
 import { roleHasPermission } from "@starter/shared/permissions";
 import { siteConfig } from "@starter/shared/site";
+import { useAutoSync } from "@/features/sync/hooks";
 import { authClient } from "@/lib/auth-client";
 import { createQueryClient } from "@/lib/query-client";
 import { NAV_THEME } from "@/lib/theme";
@@ -39,6 +40,7 @@ export default function RootLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <AutoSyncRunner enabled={signedIn} userId={userId} />
       <ThemeProvider
         value={NAV_THEME[colorScheme === "dark" ? "dark" : "light"]}
       >
@@ -63,4 +65,15 @@ export default function RootLayout() {
       </ThemeProvider>
     </QueryClientProvider>
   );
+}
+
+function AutoSyncRunner({
+  enabled,
+  userId,
+}: {
+  enabled: boolean;
+  userId?: string;
+}) {
+  useAutoSync(enabled, userId);
+  return null;
 }
