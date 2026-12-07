@@ -9,6 +9,7 @@ import {
   getSyncState,
   resetSyncBackoff,
   runSync,
+  setSyncUser,
   subscribeSyncState,
 } from "./sync";
 
@@ -68,7 +69,7 @@ export function useAutoSync(enabled: boolean, userId?: string): void {
   }, [queryClient]);
 
   useEffect(() => {
-    resetSyncBackoff();
+    setSyncUser(enabled && userId ? userId : null);
     if (!enabled || !userId) return;
 
     const trigger = () => {

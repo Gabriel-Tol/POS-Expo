@@ -21,8 +21,9 @@ export function useCheckout() {
       queryClient.invalidateQueries({ queryKey: reportsKeys.all });
       queryClient.invalidateQueries({ queryKey: syncKeys.all });
       if (userId) {
-        resetSyncBackoff();
+        resetSyncBackoff({ resumeAutoRetry: true });
         void runSync(userId, {
+          rerunIfActive: true,
           onBatchSynced: () => {
             queryClient.invalidateQueries({ queryKey: syncKeys.all });
             queryClient.invalidateQueries({ queryKey: reportsKeys.all });

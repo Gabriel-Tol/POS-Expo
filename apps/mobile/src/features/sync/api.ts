@@ -4,10 +4,11 @@ import { apiFetch } from "@/lib/api/client";
 
 export async function pushTransactionsBatch(
   transactions: SyncTransactionInput[],
+  signal?: AbortSignal,
 ): Promise<SyncTransactionsResult> {
   const res = await apiFetch<DataResponse<SyncTransactionsResult>>(
     "/api/transactions/sync",
-    { method: "POST", body: { transactions } },
+    { method: "POST", body: { transactions }, signal },
   );
   return res.data;
 }

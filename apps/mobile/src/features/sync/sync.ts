@@ -4,7 +4,6 @@ import { listPendingTransactions, markTransactionsSynced } from "./store";
 
 export type SyncStoppedReason =
   | "idle"
-  | "offline"
   | "unacknowledged"
   | "auth"
   | "client_error"
@@ -26,8 +25,14 @@ const BASE_BACKOFF_MS = 5_000;
 const MAX_BACKOFF_MS = 120_000;
 
 let state: SyncState = { isSyncing: false, lastError: null, nextRetryAt: null };
+let activeUserId: string | null = null;
+let generation = 0;
 let retryAttempt = 0;
+let autoRetryPausedReason: "unacknowledged" | "client_error" | null = null;
+let rerunRequested = false;
 let inFlight: Promise<SyncRunResult> | null = null;
+let inFlightUserId: string | null = null;
+let inFlightController: AbortController | null = null;
 const listeners = new Set<() => void>();
 
 function setState(patch: Partial<SyncState>) {
@@ -44,38 +49,101 @@ export function getSyncState(): SyncState {
   return state;
 }
 
-export function resetSyncBackoff(): void {
+export function setSyncUser(userId: string | null): void {
+  if (userId === activeUserId) return;
+  activeUserId = userId;
+  generation += 1;
+  inFlightController?.abort();
+  inFlightController = null;
+  inFlight = null;
+  inFlightUserId = null;
+  rerunRequested = false;
   retryAttempt = 0;
-  if (state.nextRetryAt !== null || state.lastError !== null) {
+  autoRetryPausedReason = null;
+  setState({ isSyncing: false, lastError: null, nextRetryAt: null });
+}
+
+export function resetSyncBackoff(options?: {
+  resumeAutoRetry?: boolean;
+}): void {
+  retryAttempt = 0;
+  if (options?.resumeAutoRetry) {
+    autoRetryPausedReason = null;
+  }
+  if (
+    !autoRetryPausedReason &&
+    (state.nextRetryAt !== null || state.lastError !== null)
+  ) {
     setState({ nextRetryAt: null, lastError: null });
   }
 }
 
 export async function runSync(
   userId: string,
-  options?: { force?: boolean; onBatchSynced?: () => void },
+  options?: {
+    force?: boolean;
+    rerunIfActive?: boolean;
+    onBatchSynced?: () => void;
+  },
 ): Promise<SyncRunResult> {
   if (!userId) return { synced: 0, stoppedReason: "auth" };
-  if (inFlight) return inFlight;
+  if (activeUserId !== userId) {
+    setSyncUser(userId);
+  }
+
+  if (inFlight && inFlightUserId === userId) {
+    if (options?.force || options?.rerunIfActive) {
+      rerunRequested = true;
+    }
+    return inFlight;
+  }
+
+  if (!options?.force && autoRetryPausedReason) {
+    return { synced: 0, stoppedReason: autoRetryPausedReason };
+  }
 
   const nextRetry = state.nextRetryAt;
   if (!options?.force && nextRetry !== null && Date.now() < nextRetry) {
     return { synced: 0, stoppedReason: "transient_error" };
   }
 
+  if (options?.force) {
+    autoRetryPausedReason = null;
+  }
+
+  const runGen = generation;
+  const controller = new AbortController();
+  inFlightUserId = userId;
+  inFlightController = controller;
+
   const task = (async (): Promise<SyncRunResult> => {
     setState({ isSyncing: true, lastError: null });
     let synced = 0;
     try {
       while (true) {
+        if (runGen !== generation) {
+          return { synced, stoppedReason: "auth" };
+        }
         const batch = await listPendingTransactions(userId, BATCH_SIZE);
+        if (runGen !== generation) {
+          return { synced, stoppedReason: "auth" };
+        }
         if (batch.length === 0) {
+          if (rerunRequested) {
+            rerunRequested = false;
+            continue;
+          }
           retryAttempt = 0;
+          autoRetryPausedReason = null;
           setState({ isSyncing: false, lastError: null, nextRetryAt: null });
           return { synced, stoppedReason: "idle" };
         }
 
-        const res = await pushTransactionsBatch(batch);
+        const res = await pushTransactionsBatch(batch, controller.signal);
+        if (runGen !== generation) {
+          return { synced, stoppedReason: "auth" };
+        }
+
         const sentIds = new Set(batch.map((t) => t.id));
         const acknowledged = Array.from(
           new Set(
@@ -88,12 +156,13 @@ export async function runSync(
         if (acknowledged.length > 0) {
           await markTransactionsSynced(acknowledged);
           synced += acknowledged.length;
-          options?.onBatchSynced?.();
+          if (runGen === generation) options?.onBatchSynced?.();
         }
 
         // Stop immediately if any transaction in the batch was not acknowledged,
         // so we never enter a tight loop against a mismatched server response.
         if (acknowledged.length < batch.length) {
+          autoRetryPausedReason = "unacknowledged";
           setState({
             isSyncing: false,
             lastError: "Sebagian transaksi belum dapat disinkronkan.",
@@ -103,6 +172,10 @@ export async function runSync(
         }
       }
     } catch (error) {
+      if (runGen !== generation) {
+        return { synced, stoppedReason: "auth" };
+      }
+
       if (error instanceof ApiError && error.status === 401) {
         setState({ isSyncing: false, nextRetryAt: null });
         return { synced, stoppedReason: "auth" };
@@ -113,6 +186,7 @@ export async function runSync(
         error.status >= 400 &&
         error.status < 500
       ) {
+        autoRetryPausedReason = "client_error";
         setState({
           isSyncing: false,
           lastError: errorMessage(error),
@@ -136,7 +210,12 @@ export async function runSync(
       });
       return { synced, stoppedReason: "transient_error" };
     } finally {
-      inFlight = null;
+      if (inFlightController === controller) {
+        inFlight = null;
+        inFlightUserId = null;
+        inFlightController = null;
+        rerunRequested = false;
+      }
     }
   })();
 

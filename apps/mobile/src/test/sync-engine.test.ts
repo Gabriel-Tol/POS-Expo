@@ -6,13 +6,19 @@ import {
   getSyncState,
   resetSyncBackoff,
   runSync,
+  setSyncUser,
 } from "@/features/sync/sync";
 
 const mockListPending =
   jest.fn<(userId: string, limit?: number) => Promise<SyncTransactionInput[]>>();
 const mockMarkSynced = jest.fn<(ids: string[]) => Promise<void>>();
 const mockPushBatch =
-  jest.fn<(txns: SyncTransactionInput[]) => Promise<SyncTransactionsResult>>();
+  jest.fn<
+    (
+      txns: SyncTransactionInput[],
+      signal?: AbortSignal,
+    ) => Promise<SyncTransactionsResult>
+  >();
 
 jest.mock("@/lib/auth-client", () => ({
   authClient: { getCookie: jest.fn(async () => null) },
@@ -24,7 +30,8 @@ jest.mock("@/features/sync/store", () => ({
   markTransactionsSynced: (ids: string[]) => mockMarkSynced(ids),
 }));
 jest.mock("@/features/sync/api", () => ({
-  pushTransactionsBatch: (txns: SyncTransactionInput[]) => mockPushBatch(txns),
+  pushTransactionsBatch: (txns: SyncTransactionInput[], signal?: AbortSignal) =>
+    mockPushBatch(txns, signal),
 }));
 
 function makeInput(n: number): SyncTransactionInput {
@@ -51,7 +58,7 @@ describe("runSync", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.restoreAllMocks();
-    resetSyncBackoff();
+    setSyncUser(null);
   });
 
   it("pushes pending transactions in batches and marks accepted + duplicates as synced", async () => {
@@ -175,5 +182,67 @@ describe("runSync", () => {
     const skipped = await runSync("user-a");
     expect(skipped).toEqual({ synced: 0, stoppedReason: "transient_error" });
     expect(mockPushBatch).toHaveBeenCalledTimes(expectedDelays.length);
+  });
+
+  it("keeps 4xx auto-retry paused across network reconnect until forced or resumed", async () => {
+    mockListPending.mockResolvedValueOnce([makeInput(1)]);
+    mockPushBatch.mockRejectedValueOnce(
+      new ApiError(422, "VALIDATION_ERROR", "Total tidak valid."),
+    );
+
+    await runSync("user-a");
+    resetSyncBackoff();
+    const skipped = await runSync("user-a");
+    expect(skipped).toEqual({ synced: 0, stoppedReason: "client_error" });
+    expect(mockPushBatch).toHaveBeenCalledTimes(1);
+
+    mockListPending.mockResolvedValueOnce([makeInput(1)]).mockResolvedValueOnce([]);
+    mockPushBatch.mockResolvedValueOnce({
+      accepted: [makeInput(1).id],
+      duplicates: [],
+    });
+    const forced = await runSync("user-a", { force: true });
+    expect(forced).toEqual({ synced: 1, stoppedReason: "idle" });
+  });
+
+  it("aborts in-flight sync on account switch and never marks User A rows synced", async () => {
+    const txnA = makeInput(1);
+    const txnB = makeInput(2);
+    let resolveUserAPush!: (value: SyncTransactionsResult) => void;
+    let userASignal: AbortSignal | undefined;
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+
+    mockListPending.mockResolvedValueOnce([txnA]);
+    mockPushBatch.mockImplementationOnce((_txns, signal) => {
+      userASignal = signal;
+      markStarted();
+      return new Promise((resolve) => {
+        resolveUserAPush = resolve;
+      });
+    });
+
+    const pUserA = runSync("user-a");
+    await started;
+
+    mockListPending.mockResolvedValueOnce([txnB]).mockResolvedValueOnce([]);
+    mockPushBatch.mockResolvedValueOnce({
+      accepted: [txnB.id],
+      duplicates: [],
+    });
+
+    setSyncUser("user-b");
+    expect(userASignal?.aborted).toBe(true);
+
+    const resB = await runSync("user-b");
+    resolveUserAPush({ accepted: [txnA.id], duplicates: [] });
+    const resA = await pUserA;
+
+    expect(resB).toEqual({ synced: 1, stoppedReason: "idle" });
+    expect(resA).toEqual({ synced: 0, stoppedReason: "auth" });
+    expect(mockMarkSynced).toHaveBeenCalledTimes(1);
+    expect(mockMarkSynced).toHaveBeenCalledWith([txnB.id]);
   });
 });

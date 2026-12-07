@@ -28,11 +28,17 @@ export async function syncTransactions(
   userId: string,
   input: SyncTransactionsInput,
 ): Promise<SyncTransactionsResult> {
+  // Deduplicate by client UUID within the same batch so repeated IDs cannot
+  // insert duplicate transaction_items for a single newly accepted transaction.
+  const uniqueTransactions = Array.from(
+    new Map(input.transactions.map((t) => [t.id, t])).values(),
+  );
+
   return db.transaction(async (tx) => {
     const inserted = await tx
       .insert(transactions)
       .values(
-        input.transactions.map((t) => ({
+        uniqueTransactions.map((t) => ({
           id: t.id,
           userId,
           noReceipt: t.noReceipt,
@@ -48,7 +54,7 @@ export async function syncTransactions(
     const accepted = inserted.map((r) => r.id);
     const acceptedSet = new Set(accepted);
 
-    const itemsToInsert = input.transactions
+    const itemsToInsert = uniqueTransactions
       .filter((t) => acceptedSet.has(t.id))
       .flatMap((t) =>
         t.items.map((item) => ({
@@ -63,7 +69,7 @@ export async function syncTransactions(
       await tx.insert(transactionItems).values(itemsToInsert);
     }
 
-    const missingIds = input.transactions
+    const missingIds = uniqueTransactions
       .map((t) => t.id)
       .filter((id) => !acceptedSet.has(id));
     if (missingIds.length === 0) return { accepted, duplicates: [] };

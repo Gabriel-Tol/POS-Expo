@@ -104,7 +104,8 @@ describe("Transactions API", () => {
       data: { accepted: [first.id], duplicates: [] },
     });
 
-    // Re-send `first` alongside a second transaction that happens to share the same noReceipt.
+    // Re-send `first` alongside a second transaction that happens to share the same noReceipt,
+    // and repeat `second` twice within the same batch to verify items are not duplicated.
     const second = makeTxn({
       noReceipt: "TRX-261207-080000001",
       soldAt: "2026-12-07T09:00:00.000Z",
@@ -112,7 +113,7 @@ describe("Transactions API", () => {
     const res2 = await client
       .post("/api/transactions/sync")
       .set(originHeader)
-      .send({ transactions: [first, second] });
+      .send({ transactions: [first, second, second] });
     expect(res2.status).toBe(200);
     expect(res2.body).toEqual({
       data: { accepted: [second.id], duplicates: [first.id] },
@@ -122,6 +123,7 @@ describe("Transactions API", () => {
     expect(listed.status).toBe(200);
     expect(listed.body.data).toHaveLength(2);
     expect(listed.body.data[0].id).toBe(second.id);
+    expect(listed.body.data[0].items).toHaveLength(1);
     expect(listed.body.data[1].id).toBe(first.id);
     expect(listed.body.data[1]).not.toHaveProperty("userId");
     expect(listed.body.data[1].items).toHaveLength(1);
