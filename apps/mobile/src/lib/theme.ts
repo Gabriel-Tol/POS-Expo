@@ -4,19 +4,19 @@ import { DarkTheme, DefaultTheme, type Theme } from "expo-router";
 // so these mirror the tokens in src/global.css. Keep them in sync.
 export const THEME = {
   light: {
-    background: "hsl(0 0% 100%)",
+    background: "hsl(210 17% 98%)", // #F8F9FA
     foreground: "hsl(0 0% 3.9%)",
     card: "hsl(0 0% 100%)",
-    primary: "hsl(0 0% 9%)",
+    primary: "hsl(214 82% 51%)", // #1A73E8
     destructive: "hsl(0 84.2% 60.2%)",
-    border: "hsl(0 0% 89.8%)",
+    border: "hsl(210 17% 91%)",
     mutedForeground: "hsl(0 0% 45.1%)",
   },
   dark: {
     background: "hsl(0 0% 3.9%)",
     foreground: "hsl(0 0% 98%)",
     card: "hsl(0 0% 3.9%)",
-    primary: "hsl(0 0% 98%)",
+    primary: "hsl(214 82% 51%)", // #1A73E8
     destructive: "hsl(0 70.9% 59.4%)",
     border: "hsl(0 0% 14.9%)",
     mutedForeground: "hsl(0 0% 63.9%)",

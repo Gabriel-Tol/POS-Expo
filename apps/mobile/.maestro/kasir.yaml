@@ -1,0 +1,96 @@
+# Add a product, sell it at the cashier, then check the daily report and stock.
+appId: host.exp.Exponent
+---
+- runFlow: subflows/start.yaml
+- tapOn: "Create an account"
+- tapOn:
+    id: "name"
+- inputText: "Maestro Tester"
+- tapOn:
+    id: "email"
+- inputRandomEmail
+- tapOn:
+    id: "password"
+- inputText: "a-long-password"
+- hideKeyboard
+- tapOn: "Create account"
+- extendedWaitUntil:
+    visible: "Welcome, Maestro Tester."
+    timeout: 15000
+# Create the first product.
+- tapOn:
+    id: "menu-produk"
+- extendedWaitUntil:
+    visible: "Belum ada produk. Tambah produk pertama di atas."
+    timeout: 10000
+- tapOn:
+    id: "add-product-toggle"
+- tapOn:
+    id: "new-product-name"
+- inputText: "Kopi Susu"
+- tapOn:
+    id: "new-product-price"
+- inputText: "12000"
+- tapOn:
+    id: "new-product-stock"
+- inputText: "10"
+- hideKeyboard
+- tapOn:
+    id: "new-product-submit"
+- extendedWaitUntil:
+    visible: "Kopi Susu"
+    timeout: 10000
+- assertVisible: "Sisa stok: 10"
+- runFlow: subflows/back.yaml
+# Sell one at the cashier with 20.000 cash.
+- tapOn:
+    id: "menu-kasir"
+- extendedWaitUntil:
+    visible:
+      id: "kasir-product-Kopi Susu"
+    timeout: 10000
+- tapOn:
+    id: "kasir-product-Kopi Susu"
+- extendedWaitUntil:
+    visible: "Rp12.000"
+    timeout: 5000
+- tapOn:
+    id: "open-pay"
+- tapOn:
+    id: "pay-amount"
+- inputText: "20000"
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "Rp8.000"
+    timeout: 5000
+- tapOn:
+    id: "pay-submit"
+- extendedWaitUntil:
+    visible: "Transaksi berhasil"
+    timeout: 10000
+- assertVisible: "Rp12.000"
+- assertVisible: "Rp8.000"
+- tapOn:
+    id: "receipt-close"
+- runFlow: subflows/back.yaml
+# The report shows today's single sale.
+- tapOn:
+    id: "menu-laporan"
+- extendedWaitUntil:
+    visible:
+      id: "report-total"
+    timeout: 10000
+- assertVisible: "Rp12.000"
+- assertVisible: "1 transaksi"
+# Stock dropped from 10 to 9.
+- runFlow: subflows/back.yaml
+- tapOn:
+    id: "menu-produk"
+- extendedWaitUntil:
+    visible: "Sisa stok: 9"
+    timeout: 10000
+- runFlow: subflows/back.yaml
+- tapOn: "Sign out"
+- extendedWaitUntil:
+    visible: "Welcome back"
+    timeout: 10000

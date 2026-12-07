@@ -1,19 +1,42 @@
-// STARTER PLACEHOLDER. Replace this screen with your app's first screen. The
-// testID="starter-placeholder" below lets `pnpm run doctor` remind you while
-// it is still here; delete apps/mobile/.maestro/starter.yaml along with it.
-import { ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Stack, useRouter } from "expo-router";
-import { Check, NotebookPen, Plus, ShieldCheck } from "lucide-react-native";
+import {
+  BarChart3,
+  NotebookPen,
+  Package,
+  ShieldCheck,
+  ShoppingCart,
+} from "lucide-react-native";
 import { roleHasPermission } from "@starter/shared/permissions";
-import { CopyPrompt } from "@/components/copy-prompt";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { authClient } from "@/lib/auth-client";
 
-const prompt =
-  "Read AGENTS.md and use the build-feature skill. Replace the starter home screen with [describe your first feature]. Add the API route and service in apps/api, the shared validator in packages/shared, and the data hooks and screen in apps/mobile like the Notes example. Keep authentication working and use Context7 to check library APIs.";
+const menus = [
+  {
+    href: "/kasir" as const,
+    title: "Kasir",
+    description: "Pilih produk, hitung total, terima pembayaran.",
+    icon: ShoppingCart,
+    testID: "menu-kasir",
+  },
+  {
+    href: "/produk" as const,
+    title: "Produk",
+    description: "Tambah, ubah, dan pantau stok barang.",
+    icon: Package,
+    testID: "menu-produk",
+  },
+  {
+    href: "/laporan" as const,
+    title: "Laporan",
+    description: "Omzet harian dan daftar transaksi.",
+    icon: BarChart3,
+    testID: "menu-laporan",
+  },
+];
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -31,48 +54,21 @@ export default function HomeScreen() {
       contentInsetAdjustmentBehavior="automatic"
     >
       <Stack.Screen options={{ headerRight: () => <SignOutButton /> }} />
-      <View className="gap-3">
-        <View className="flex-row items-center gap-1.5">
-          <Icon as={Check} size={16} className="text-primary" />
-          <Text className="text-sm font-medium text-primary">
-            You’re signed in
-          </Text>
-        </View>
+      <View className="gap-1">
         <Text className="text-3xl font-semibold tracking-tight">
           Welcome, {user.name}.
         </Text>
-        <Text className="text-lg leading-7 text-muted-foreground">
-          This is your app. Let’s give it something to do.
+        <Text className="text-base text-muted-foreground">
+          Mau jualan atau cek laporan hari ini?
         </Text>
       </View>
-      <View
-        testID="starter-placeholder"
-        className="gap-4 rounded-2xl border border-dashed border-border bg-card px-6 py-8"
-      >
-        <View className="size-12 items-center justify-center rounded-xl border border-border bg-muted">
-          <Icon as={Plus} size={20} className="text-muted-foreground" />
-        </View>
-        <Text className="text-xl font-semibold tracking-tight">
-          Your first feature starts here
-        </Text>
-        <Text className="text-base leading-7 text-muted-foreground">
-          A reading list? A space for project ideas? Tell your AI editor what
-          you need, and build from this blank canvas. The Notes example shows
-          the full path from Express route to React Native screen.
-        </Text>
-        <Button
-          variant="outline"
-          className="self-start"
-          onPress={() => router.push("/notes")}
-        >
-          <Icon as={NotebookPen} size={16} />
-          <Text>Open the Notes example</Text>
-        </Button>
-        <Text className="border-l-2 border-primary/50 pl-4 text-sm leading-7 text-muted-foreground">
-          {prompt}
-        </Text>
-        <CopyPrompt text={prompt} />
+
+      <View className="gap-3">
+        {menus.map((menu) => (
+          <PressableMenu key={menu.href} menu={menu} onOpen={() => router.push(menu.href)} />
+        ))}
       </View>
+
       {isAdmin && (
         <View className="gap-3 rounded-xl border border-border bg-card px-5 py-4">
           <Text className="text-sm leading-6 text-muted-foreground">
@@ -89,9 +85,46 @@ export default function HomeScreen() {
           </Button>
         </View>
       )}
-      <Text className="text-sm text-muted-foreground">
-        Signed in as {user.email}
-      </Text>
+
+      <View className="gap-3">
+        <Button
+          variant="outline"
+          className="self-start"
+          onPress={() => router.push("/notes")}
+        >
+          <Icon as={NotebookPen} size={16} />
+          <Text>Open the Notes example</Text>
+        </Button>
+        <Text className="text-sm text-muted-foreground">
+          Signed in as {user.email}
+        </Text>
+      </View>
     </ScrollView>
+  );
+}
+
+function PressableMenu({
+  menu,
+  onOpen,
+}: {
+  menu: (typeof menus)[number];
+  onOpen: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onOpen}
+      testID={menu.testID}
+      className="flex-row items-center gap-4 rounded-xl border border-border bg-card px-5 py-4 active:bg-accent"
+    >
+      <View className="size-11 items-center justify-center rounded-lg bg-secondary">
+        <Icon as={menu.icon} size={20} className="text-primary" />
+      </View>
+      <View className="min-w-0 flex-1">
+        <Text className="text-base font-semibold">{menu.title}</Text>
+        <Text className="mt-0.5 text-sm text-muted-foreground">
+          {menu.description}
+        </Text>
+      </View>
+    </Pressable>
   );
 }

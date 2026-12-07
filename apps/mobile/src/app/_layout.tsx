@@ -46,6 +46,9 @@ export default function RootLayout() {
         <Stack>
           <Stack.Protected guard={signedIn} redirectTo="/sign-in">
             <Stack.Screen name="index" options={{ title: siteConfig.name }} />
+            <Stack.Screen name="kasir" options={{ title: "Kasir" }} />
+            <Stack.Screen name="produk" options={{ title: "Produk" }} />
+            <Stack.Screen name="laporan" options={{ title: "Laporan" }} />
             <Stack.Screen name="notes" options={{ title: "Notes" }} />
             <Stack.Protected guard={isAdmin} redirectTo="/">
               <Stack.Screen name="admin" options={{ title: "Admin" }} />
