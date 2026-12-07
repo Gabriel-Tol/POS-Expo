@@ -82,6 +82,8 @@ appId: host.exp.Exponent
     timeout: 10000
 - assertVisible: "Rp12.000"
 - assertVisible: "1 transaksi"
+- assertVisible:
+    id: "sync-status-text"
 # Stock dropped from 10 to 9.
 - runFlow: subflows/back.yaml
 - tapOn:

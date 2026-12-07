@@ -12,6 +12,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { SyncStatusBanner } from "@/features/sync/components/sync-status";
 import { authClient } from "@/lib/auth-client";
 
 const menus = [
@@ -62,6 +63,8 @@ export default function HomeScreen() {
           Mau jualan atau cek laporan hari ini?
         </Text>
       </View>
+
+      <SyncStatusBanner />
 
       <View className="gap-3">
         {menus.map((menu) => (

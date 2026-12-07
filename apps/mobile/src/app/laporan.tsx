@@ -11,6 +11,7 @@ import {
   type DailyReport,
   type ReportTransaction,
 } from "@/features/reports/report";
+import { SyncStatusBanner } from "@/features/sync/components/sync-status";
 import { formatRupiah } from "@/lib/money";
 
 const dateFormat = new Intl.DateTimeFormat("id-ID", {
@@ -56,7 +57,8 @@ export default function LaporanScreen() {
                 <Text className="font-medium">{item.no_receipt}</Text>
                 <Text className="mt-0.5 text-xs text-muted-foreground">
                   {timeFormat.format(new Date(item.sold_at))} ·{" "}
-                  {item.items.length} jenis produk
+                  {item.items.length} jenis produk ·{" "}
+                  {item.sync_status === "pending" ? "Pending" : "Tersinkron"}
                 </Text>
               </View>
               <Text className="font-semibold text-primary">
@@ -101,6 +103,7 @@ export default function LaporanScreen() {
               </Button>
             </View>
 
+            <SyncStatusBanner />
             <Summary report={report.data} loading={report.isPending} />
             {report.data && report.data.topProducts.length > 0 ? (
               <View className="gap-2 rounded-xl border border-border bg-card px-5 py-4">
