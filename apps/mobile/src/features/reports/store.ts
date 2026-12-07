@@ -19,8 +19,9 @@ export async function getDailyReport(day: Date): Promise<DailyReport> {
       amount_paid: number;
       change: number;
       sold_at: string;
+      sync_status: "pending" | "synced";
     }>(
-      `SELECT id, no_receipt, total, amount_paid, change, sold_at
+      `SELECT id, no_receipt, total, amount_paid, change, sold_at, sync_status
        FROM transactions WHERE sold_at >= ? AND sold_at < ?
        ORDER BY sold_at DESC`,
       from,

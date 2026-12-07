@@ -8,6 +8,7 @@ const txn = (id: string, total: number, soldAt: string): TxnRow => ({
   amount_paid: total,
   change: 0,
   sold_at: soldAt,
+  sync_status: "pending",
 });
 
 const item = (

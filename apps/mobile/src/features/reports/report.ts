@@ -6,6 +6,7 @@ export type TxnRow = {
   amount_paid: number;
   change: number;
   sold_at: string;
+  sync_status: "pending" | "synced";
 };
 export type ItemRow = {
   transaction_id: string;
