@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type {
   Paginated,
   SyncTransactionsResult,
@@ -10,7 +10,7 @@ import type {
   SyncTransactionsInput,
 } from "@starter/shared/validators/transactions";
 import { db } from "../db";
-import { transactionItems, transactions } from "../db/schema";
+import { products, transactionItems, transactions } from "../db/schema";
 
 const txnFields = {
   id: transactions.id,
@@ -67,6 +67,27 @@ export async function syncTransactions(
       );
     if (itemsToInsert.length > 0) {
       await tx.insert(transactionItems).values(itemsToInsert);
+
+      const qtyByProductId = new Map<string, number>();
+      for (const item of itemsToInsert) {
+        if (!item.productId) continue;
+        qtyByProductId.set(
+          item.productId,
+          (qtyByProductId.get(item.productId) ?? 0) + item.qty,
+        );
+      }
+      if (qtyByProductId.size > 0) {
+        const now = new Date();
+        for (const [productId, qty] of qtyByProductId) {
+          await tx
+            .update(products)
+            .set({
+              stock: sql`GREATEST(0, ${products.stock} - ${qty})`,
+              updatedAt: now,
+            })
+            .where(and(eq(products.id, productId), isNotNull(products.stock)));
+        }
+      }
     }
 
     const missingIds = uniqueTransactions

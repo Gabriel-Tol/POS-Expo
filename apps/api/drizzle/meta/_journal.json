@@ -15,6 +15,13 @@
       "when": 1796637156905,
       "tag": "0001_flashy_forge",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797231748682,
+      "tag": "0002_ancient_yellowjacket",
+      "breakpoints": true
     }
   ]
 }
