@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FlatList, RefreshControl, View } from "react-native";
+import { Alert, FlatList, RefreshControl, View } from "react-native";
 import { Trash2, User, UserPlus, Users } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -8,7 +8,11 @@ import { Label } from "@/components/ui/label";
 import { Text } from "@/components/ui/text";
 import { ListState } from "@/components/list-state";
 import { useAdminNotes, useDeleteAnyNote } from "@/features/admin/hooks";
-import { useListUsers, useSetUserRole } from "@/features/admin/hooks";
+import {
+  useCreateCashier,
+  useDeactivateUser,
+  useListUsers,
+} from "@/features/admin/hooks";
 import { dateFormat } from "@/features/notes/components/note-item";
 import { errorMessage } from "@/lib/api/client";
 import { authClient } from "@/lib/auth-client";
@@ -20,9 +24,11 @@ export default function AdminScreen() {
   const notes = useAdminNotes();
   const remove = useDeleteAnyNote();
   const users = useListUsers();
-  const setRole = useSetUserRole();
+  const create = useCreateCashier();
+  const deactivate = useDeactivateUser();
+  const [newUserName, setNewUserName] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
-  const [newUserRole, setNewUserRole] = useState<"user" | "admin">("user");
+  const [newUserPassword, setNewUserPassword] = useState("");
 
   return (
     <FlatList
@@ -40,11 +46,14 @@ export default function AdminScreen() {
         ) : (
           <UsersSection
             users={users}
-            setRole={setRole}
+            create={create}
+            deactivate={deactivate}
+            newUserName={newUserName}
+            setNewUserName={setNewUserName}
             newUserEmail={newUserEmail}
             setNewUserEmail={setNewUserEmail}
-            newUserRole={newUserRole}
-            setNewUserRole={setNewUserRole}
+            newUserPassword={newUserPassword}
+            setNewUserPassword={setNewUserPassword}
             currentUserId={session?.user.id}
           />
         )
@@ -135,19 +144,25 @@ function NotesSection({
 
 function UsersSection({
   users,
-  setRole,
+  create,
+  deactivate,
+  newUserName,
+  setNewUserName,
   newUserEmail,
   setNewUserEmail,
-  newUserRole,
-  setNewUserRole,
+  newUserPassword,
+  setNewUserPassword,
   currentUserId,
 }: {
   users: ReturnType<typeof useListUsers>;
-  setRole: ReturnType<typeof useSetUserRole>;
+  create: ReturnType<typeof useCreateCashier>;
+  deactivate: ReturnType<typeof useDeactivateUser>;
+  newUserName: string;
+  setNewUserName: (name: string) => void;
   newUserEmail: string;
   setNewUserEmail: (email: string) => void;
-  newUserRole: "user" | "admin";
-  setNewUserRole: (role: "user" | "admin") => void;
+  newUserPassword: string;
+  setNewUserPassword: (password: string) => void;
   currentUserId: string | undefined;
 }) {
   return (
@@ -159,13 +174,23 @@ function UsersSection({
         </Text>
       </View>
       <Text className="text-sm leading-6 text-muted-foreground">
-        Kelola peran kasir. Admin memiliki akses penuh, Kasir hanya dapat
-        bertransaksi dan melihat laporan sendiri.
+        Buat akun Kasir dan nonaktifkan akun tanpa menghapus riwayat transaksi.
       </Text>
 
       <View className="gap-4 rounded-xl border border-border bg-card px-5 py-5">
         <Text className="text-base font-semibold">Tambah Kasir Baru</Text>
         <View className="gap-3 mt-3">
+          <View className="gap-2">
+            <Label nativeID="new-user-name">Nama</Label>
+            <Input
+              aria-labelledby="new-user-name"
+              testID="new-user-name"
+              value={newUserName}
+              onChangeText={setNewUserName}
+              placeholder="Nama Kasir"
+              autoComplete="name"
+            />
+          </View>
           <View className="gap-2">
             <Label nativeID="new-user-email">Email</Label>
             <Input
@@ -180,35 +205,51 @@ function UsersSection({
             />
           </View>
           <View className="gap-2">
-            <Label nativeID="new-user-role">Peran</Label>
-            <View className="flex-row gap-2">
-              {(["user", "admin"] as const).map((role) => (
-                <Button
-                  key={role}
-                  variant={newUserRole === role ? "default" : "outline"}
-                  className="flex-1"
-                  onPress={() => setNewUserRole(role)}
-                >
-                  <Text>{role === "user" ? "Kasir" : "Pemilik"}</Text>
-                </Button>
-              ))}
-            </View>
+            <Label nativeID="new-user-password">Kata sandi awal</Label>
+            <Input
+              aria-labelledby="new-user-password"
+              testID="new-user-password"
+              value={newUserPassword}
+              onChangeText={setNewUserPassword}
+              placeholder="Minimal 8 karakter"
+              secureTextEntry
+              autoComplete="new-password"
+            />
           </View>
           <Button
             testID="add-user"
             onPress={async () => {
-              if (!newUserEmail.trim()) return;
-              await setRole.mutateAsync({ email: newUserEmail.trim(), role: newUserRole });
-              setNewUserEmail("");
+              try {
+                await create.mutateAsync({
+                  name: newUserName.trim(),
+                  email: newUserEmail.trim(),
+                  password: newUserPassword,
+                });
+                setNewUserName("");
+                setNewUserEmail("");
+                setNewUserPassword("");
+              } catch {
+                // Mutation error is displayed below.
+              }
             }}
-            disabled={!newUserEmail.trim() || setRole.isPending}
+            disabled={
+              !newUserName.trim() ||
+              !newUserEmail.trim() ||
+              newUserPassword.length < 8 ||
+              create.isPending
+            }
           >
             <Icon as={UserPlus} size={16} />
-            <Text>{setRole.isPending ? "Menambah…" : "Tambah Kasir"}</Text>
+            <Text>{create.isPending ? "Menambah…" : "Tambah Kasir"}</Text>
           </Button>
-          {setRole.error ? (
+          {create.error ? (
             <Text role="alert" className="text-sm text-destructive">
-              {errorMessage(setRole.error)}
+              {errorMessage(create.error)}
+            </Text>
+          ) : null}
+          {deactivate.error ? (
+            <Text role="alert" className="text-sm text-destructive">
+              {errorMessage(deactivate.error)}
             </Text>
           ) : null}
         </View>
@@ -226,53 +267,42 @@ function UsersSection({
               <Icon as={User} size={20} className="text-muted-foreground" />
               <View>
                 <Text className="font-medium">{item.name}</Text>
-                <Text className="mt-1 text-sm text-muted-foreground">{item.email}</Text>
-                <View className="flex-row items-center gap-2 mt-1">
-                  <Button
-                    variant={item.role === "admin" ? "default" : "outline"}
-                    size="sm"
-                    onPress={() =>
-                      setRole.mutate({ email: item.email, role: "admin" })
-                    }
-                    disabled={setRole.isPending || item.id === currentUserId}
-                  >
-                    <Text>Pemilik</Text>
-                  </Button>
-                  <Button
-                    variant={item.role === "user" ? "default" : "outline"}
-                    size="sm"
-                    onPress={() =>
-                      setRole.mutate({ email: item.email, role: "user" })
-                    }
-                    disabled={setRole.isPending || item.id === currentUserId}
-                  >
-                    <Text>Kasir</Text>
-                  </Button>
-                </View>
+                <Text className="mt-1 text-sm text-muted-foreground">
+                  {item.email}
+                </Text>
+                <Text className="mt-1 text-sm text-muted-foreground">
+                  {item.banned
+                    ? "Nonaktif"
+                    : item.role === "admin"
+                      ? "Pemilik"
+                      : "Kasir"}
+                </Text>
               </View>
             </View>
-            {item.id !== currentUserId ? (
+            {item.id === currentUserId ? (
+              <Text className="text-xs text-muted-foreground">Anda</Text>
+            ) : item.banned ? null : (
               <Button
                 variant="ghost"
-                size="icon"
-                aria-label={`Hapus ${item.name}`}
-                disabled={setRole.isPending}
-                onPress={() => {
-                  if (
-                    confirm(
-                      `Hapus kasir ${item.name} (${item.email})? Tindakan ini tidak bisa dibatalkan.`,
-                    )
-                  ) {
-                    setRole.mutate({ email: item.email, role: "user" });
-                    // Note: This sets role to "user" as a way to "disable".
-                    // A real delete would need a separate API endpoint.
-                  }
-                }}
+                size="sm"
+                disabled={deactivate.isPending}
+                onPress={() =>
+                  Alert.alert(
+                    "Nonaktifkan akun?",
+                    `Akun ${item.name} (${item.email}) tidak bisa digunakan lagi. Riwayat transaksi tetap tersimpan.`,
+                    [
+                      { text: "Batal", style: "cancel" },
+                      {
+                        text: "Nonaktifkan",
+                        style: "destructive",
+                        onPress: () => deactivate.mutate(item.id),
+                      },
+                    ],
+                  )
+                }
               >
-                <Icon as={Trash2} size={16} />
+                <Text>Nonaktifkan</Text>
               </Button>
-            ) : (
-              <Text className="text-xs text-muted-foreground">Anda</Text>
             )}
           </View>
         )}

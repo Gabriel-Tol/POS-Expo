@@ -3,15 +3,23 @@ import {
   listNotesSchema,
   noteIdSchema,
 } from "@starter/shared/validators/notes";
+import { createCashierSchema } from "@starter/shared/validators/users";
 import {
   adminDailyReportQuerySchema,
   adminPeriodReportQuerySchema,
 } from "@starter/shared/validators/reports";
 import { HttpError } from "../lib/http-error";
-import { requireAuth, requirePermission } from "../middleware/auth";
+import { fromNodeHeaders } from "better-auth/node";
+import { getAuth, requireAuth, requirePermission } from "../middleware/auth";
+import { jsonBody } from "../middleware/body";
 import { requireTrustedOrigin } from "../middleware/origin";
 import { deleteAnyNote, listAnyNotes } from "../services/notes.service";
-import { listUsers, setUserRole } from "../services/users.service";
+import {
+  createCashier,
+  deactivateUser,
+  listUsers,
+  setUserRole,
+} from "../services/users.service";
 import {
   exportAnyTransactionsCsv,
   getAnyDailyReport,
@@ -50,6 +58,34 @@ adminRouter.get(
   requirePermission({ users: ["read-any"] }),
   async (req, res) => {
     res.json(await listUsers());
+  },
+);
+
+adminRouter.post(
+  "/users",
+  requirePermission({ users: ["manage-any"] }),
+  jsonBody,
+  async (req, res) => {
+    const input = createCashierSchema.parse(req.body);
+    const created = await createCashier(input, fromNodeHeaders(req.headers));
+    res.status(201).json({ data: created });
+  },
+);
+
+adminRouter.post(
+  "/users/:id/deactivate",
+  requirePermission({ users: ["manage-any"] }),
+  jsonBody,
+  async (req, res) => {
+    const id = z.string().min(1).max(200).parse(req.params.id);
+    if (id === getAuth(req).user.id)
+      throw new HttpError(
+        400,
+        "CANNOT_DEACTIVATE_SELF",
+        "You cannot deactivate your own account.",
+      );
+    const updated = await deactivateUser(id, fromNodeHeaders(req.headers));
+    res.json({ data: updated });
   },
 );
 

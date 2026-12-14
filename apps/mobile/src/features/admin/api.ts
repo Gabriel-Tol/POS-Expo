@@ -1,4 +1,10 @@
-import type { AdminNoteDto, Paginated, UserDto } from "@starter/shared/types";
+import type {
+  AdminNoteDto,
+  DataResponse,
+  Paginated,
+  UserDto,
+} from "@starter/shared/types";
+import type { CreateCashierInput } from "@starter/shared/validators/users";
 import type { ListNotesInput } from "@starter/shared/validators/notes";
 import { apiFetch } from "@/lib/api/client";
 
@@ -22,7 +28,25 @@ export function listUsers(signal?: AbortSignal) {
   return apiFetch<Paginated<UserDto>>("/api/admin/users", { signal });
 }
 
-export function setUserRole(email: string, role: "user" | "admin", signal?: AbortSignal) {
+export function createCashier(input: CreateCashierInput) {
+  return apiFetch<DataResponse<UserDto>>("/api/admin/users", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function deactivateUser(id: string) {
+  return apiFetch<DataResponse<UserDto>>(
+    `/api/admin/users/${encodeURIComponent(id)}/deactivate`,
+    { method: "POST", body: {} },
+  );
+}
+
+export function setUserRole(
+  email: string,
+  role: "user" | "admin",
+  signal?: AbortSignal,
+) {
   return apiFetch<void>("/api/admin/users/role", {
     method: "POST",
     body: { email, role },

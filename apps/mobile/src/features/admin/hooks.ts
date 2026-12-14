@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ListNotesInput } from "@starter/shared/validators/notes";
 import { notesKeys } from "@/features/notes/queries";
-import { deleteAnyNote, setUserRole } from "./api";
+import {
+  createCashier,
+  deactivateUser,
+  deleteAnyNote,
+  setUserRole,
+} from "./api";
+import type { CreateCashierInput } from "@starter/shared/validators/users";
 import { adminKeys, adminNotesQuery, adminUsersQuery } from "./queries";
 
 export function useAdminNotes(params?: ListNotesInput) {
@@ -23,6 +29,24 @@ export function useDeleteAnyNote() {
 
 export function useListUsers() {
   return useQuery(adminUsersQuery());
+}
+
+export function useCreateCashier() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateCashierInput) => createCashier(input),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: adminKeys.users() }),
+  });
+}
+
+export function useDeactivateUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deactivateUser,
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: adminKeys.users() }),
+  });
 }
 
 export function useSetUserRole() {
