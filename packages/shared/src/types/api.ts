@@ -48,3 +48,10 @@ export type SyncTransactionsResult = {
   accepted: string[];
   duplicates: string[];
 };
+
+export type DailyReportDto = {
+  totalOmzet: number;
+  transactionCount: number;
+  topProducts: { name: string; qty: number }[];
+  transactions: TransactionDto[];
+};
