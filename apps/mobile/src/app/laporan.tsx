@@ -48,8 +48,8 @@ function formatLocalDay(yyyyMmDd: string): string {
   return shortDateFormat.format(new Date(y, (m ?? 1) - 1, d ?? 1));
 }
 
-function periodSubtitle(mode: PeriodMode): string {
-  const { from, to } = periodWindow(mode);
+function periodSubtitle(mode: PeriodMode, now: Date): string {
+  const { from, to } = periodWindow(mode, now);
   const start = new Date(from);
   // `to` is exclusive tomorrow midnight, so subtract 1 ms to land on today.
   const end = new Date(Date.parse(to) - 1);
@@ -79,7 +79,7 @@ export default function LaporanScreen() {
         })}
       </View>
 
-      {mode === "day" ? <DailyView /> : <PeriodView mode={mode} />}
+      {mode === "day" ? <DailyView /> : <PeriodView key={mode} mode={mode} />}
     </View>
   );
 }
@@ -249,7 +249,8 @@ function DailyView() {
 function PeriodView({ mode }: { mode: PeriodMode }) {
   const { data: session } = authClient.useSession();
   const userId = session?.user.id ?? null;
-  const report = usePeriodReport(mode);
+  const [now] = useState(() => new Date());
+  const report = usePeriodReport(mode, now);
   const [exporting, setExporting] = useState(false);
   const [feedback, setFeedback] = useState<{
     text: string;
@@ -287,7 +288,7 @@ function PeriodView({ mode }: { mode: PeriodMode }) {
       contentInsetAdjustmentBehavior="automatic"
     >
       <Text className="text-center text-sm text-muted-foreground">
-        {periodSubtitle(mode)}
+        {periodSubtitle(mode, now)}
       </Text>
       <SyncStatusBanner />
       <PeriodSummary report={report.data} loading={report.isPending} />

@@ -23,8 +23,8 @@ export const reportsKeys = {
   all: ["reports"] as const,
   daily: (key: string, userId?: string | null) =>
     [...reportsKeys.all, "daily", key, userId ?? "anon"] as const,
-  period: (mode: PeriodMode, userId?: string | null) =>
-    [...reportsKeys.all, "period", mode, userId ?? "anon"] as const,
+  period: (mode: PeriodMode, userId?: string | null, day = dayKey(new Date())) =>
+    [...reportsKeys.all, "period", mode, day, userId ?? "anon"] as const,
 };
 
 export async function loadMergedDailyReport(
@@ -83,10 +83,14 @@ export async function loadMergedPeriodReport(
   }
 }
 
-export function periodReportQuery(mode: PeriodMode, userId?: string | null) {
+export function periodReportQuery(
+  mode: PeriodMode,
+  userId?: string | null,
+  now: Date = new Date(),
+) {
   return queryOptions({
-    queryKey: reportsKeys.period(mode, userId),
-    queryFn: ({ signal }) => loadMergedPeriodReport(mode, userId, { signal }),
+    queryKey: reportsKeys.period(mode, userId, dayKey(now)),
+    queryFn: ({ signal }) => loadMergedPeriodReport(mode, userId, { signal, now }),
     enabled: Boolean(userId),
     networkMode: "offlineFirst" as const,
   });
@@ -136,10 +140,13 @@ export async function exportPeriodReport(
   }
 
   try {
-    await Share.share({ message: csv, title: "Laporan Kasir" });
-    return { ok: true, method: "shared" };
+    const res = await Share.share({ message: csv, title: "Laporan Kasir" });
+    if (res.action !== Share.dismissedAction) {
+      return { ok: true, method: "shared" };
+    }
   } catch {
-    await setStringAsync(csv);
-    return { ok: true, method: "copied" };
+    // Share sheet unavailable (e.g. web/unsupported); fall through to clipboard.
   }
+  await setStringAsync(csv);
+  return { ok: true, method: "copied" };
 }

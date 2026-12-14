@@ -170,5 +170,12 @@ describe("formatTransactionsCsv", () => {
     expect(unsafe).toContain(
       '"1x Teh ""+1"", Kue, ""Lembut (5000)"',
     );
+    expect(
+      formatTransactionsCsv([row({ noReceipt: " =SUM(1,2)" })], 0),
+    ).toContain("' =SUM(1,2)");
+    expect(
+      formatTransactionsCsv([row({ noReceipt: "\n=1+1" })], 0),
+    ).toContain("'\n=1+1");
+    expect(formatTransactionsCsv([], 0, false)).toBe("");
   });
 });

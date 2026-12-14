@@ -12,6 +12,7 @@ import {
 import {
   exportPeriodReport,
   loadMergedPeriodReport,
+  reportsKeys,
 } from "@/features/reports/queries";
 
 const mockSetStringAsync = jest.fn<(value: string) => Promise<void>>();
@@ -317,5 +318,27 @@ describe("exportPeriodReport", () => {
     expect(result).toEqual({ ok: true, method: "copied" });
     expect(mockSetStringAsync).toHaveBeenCalledTimes(1);
     expect(mockSetStringAsync.mock.calls[0][0]).toBe(serverCsv);
+  });
+
+  it("copies to the clipboard when the share sheet is dismissed", async () => {
+    mockFetchPeriodCsv.mockResolvedValue(serverCsv);
+    mockGetPeriodTransactions.mockResolvedValue({ rows: [], itemRows: [] });
+    shareSpy.mockResolvedValue({
+      action: Share.dismissedAction,
+      activityType: undefined,
+    });
+
+    const result = await exportPeriodReport("week", "user-1");
+
+    expect(result).toEqual({ ok: true, method: "copied" });
+    expect(mockSetStringAsync).toHaveBeenCalledWith(serverCsv);
+  });
+});
+
+describe("reportsKeys.period", () => {
+  it("varies by calendar day so midnight rollover invalidates cache", () => {
+    expect(reportsKeys.period("week", "u1", "2026-12-14")).not.toEqual(
+      reportsKeys.period("week", "u1", "2026-12-15"),
+    );
   });
 });

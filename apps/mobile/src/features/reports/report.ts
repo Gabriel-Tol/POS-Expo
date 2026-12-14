@@ -224,33 +224,40 @@ export function mergePeriodReport(
   const pendingIds = new Set(
     rows.filter((row) => row.sync_status === "pending").map((row) => row.id),
   );
-  const local = summarizePeriod(
-    rows.filter((row) => pendingIds.has(row.id)),
-    itemRows.filter((item) => pendingIds.has(item.transaction_id)),
-    utcOffsetMinutes,
+  const pendingRows = rows.filter((row) => pendingIds.has(row.id));
+  const pendingItems = itemRows.filter((item) =>
+    pendingIds.has(item.transaction_id),
   );
 
-  const totalOmzet = server.totalOmzet + local.totalOmzet;
-  const transactionCount = server.transactionCount + local.transactionCount;
+  const totalOmzet =
+    server.totalOmzet + pendingRows.reduce((sum, row) => sum + row.total, 0);
+  const transactionCount = server.transactionCount + pendingRows.length;
 
   const products = new Map<string, { qty: number; revenue: number }>();
-  for (const stat of [...server.topProducts, ...local.topProducts]) {
-    const bucket = products.get(stat.name) ?? { qty: 0, revenue: 0 };
-    bucket.qty += stat.qty;
-    bucket.revenue += stat.revenue;
-    products.set(stat.name, bucket);
+  for (const stat of server.topProducts) {
+    products.set(stat.name, { qty: stat.qty, revenue: stat.revenue });
+  }
+  for (const item of pendingItems) {
+    const bucket = products.get(item.product_name) ?? { qty: 0, revenue: 0 };
+    bucket.qty += item.qty;
+    bucket.revenue += item.price * item.qty;
+    products.set(item.product_name, bucket);
   }
 
   const daily = new Map<string, PeriodDailyRow>();
-  for (const row of [...server.dailyBreakdown, ...local.dailyBreakdown]) {
-    const bucket = daily.get(row.date) ?? {
-      date: row.date,
+  for (const row of server.dailyBreakdown) {
+    daily.set(row.date, { ...row });
+  }
+  for (const row of pendingRows) {
+    const date = localDateKey(row.sold_at, utcOffsetMinutes);
+    const bucket = daily.get(date) ?? {
+      date,
       totalOmzet: 0,
       transactionCount: 0,
     };
-    bucket.totalOmzet += row.totalOmzet;
-    bucket.transactionCount += row.transactionCount;
-    daily.set(row.date, bucket);
+    bucket.totalOmzet += row.total;
+    bucket.transactionCount += 1;
+    daily.set(date, bucket);
   }
 
   return {

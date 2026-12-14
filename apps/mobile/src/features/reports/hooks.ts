@@ -8,7 +8,7 @@ export function useDailyReport(day: Date) {
   return useQuery(dailyReportQuery(day, session?.user.id ?? null));
 }
 
-export function usePeriodReport(mode: PeriodMode) {
+export function usePeriodReport(mode: PeriodMode, now?: Date) {
   const { data: session } = authClient.useSession();
-  return useQuery(periodReportQuery(mode, session?.user.id ?? null));
+  return useQuery(periodReportQuery(mode, session?.user.id ?? null, now));
 }

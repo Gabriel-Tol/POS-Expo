@@ -146,9 +146,12 @@ async function loadPeriodRows(
     )
     .orderBy(asc(transactions.soldAt), asc(transactions.id));
 
-  // One extra row is enough to detect that the cap was exceeded.
+  // One extra row is enough to detect that the cap was exceeded; bail
+  // before pulling transaction_items when the export is already oversized.
   const rows = await (limit === undefined ? base : base.limit(limit + 1));
-  if (rows.length === 0) return { rows, itemRows: [] as PeriodItemRow[] };
+  if (rows.length === 0 || (limit !== undefined && rows.length > limit)) {
+    return { rows, itemRows: [] as PeriodItemRow[] };
+  }
 
   const itemRows = await db
     .select({

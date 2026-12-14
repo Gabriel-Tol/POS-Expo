@@ -19,16 +19,21 @@ function quote(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
 }
 
-// A cell that starts with =, +, -, @, tab or CR is read as a formula by Excel
-// (OWASP C13635), so prefix it with an apostrophe before quoting.
+// A cell whose first non-whitespace character is =, +, -, @ (or starts with
+// tab/CR/LF) is read as a formula by Excel/Sheets (OWASP C13635), so prefix
+// it with an apostrophe before quoting.
+function neutralizeFormula(value: string): string {
+  return /^(?:[ \t\r\n]*[=+\-@]|[\t\r\n])/.test(value) ? `'${value}` : value;
+}
+
 function escapeCell(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  const safe = neutralizeFormula(value);
   return /[",\n\r]/.test(safe) ? quote(safe) : safe;
 }
 
 // The items cell is a compound field, so it is always quoted.
 function escapeItemsCell(value: string): string {
-  return quote(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value);
+  return quote(neutralizeFormula(value));
 }
 
 function shifted(date: Date, utcOffsetMinutes: number): Date {
@@ -75,5 +80,5 @@ export function formatTransactionsCsv(
       ].join(","),
     );
   }
-  return `${lines.join("\n")}\n`;
+  return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
 }
