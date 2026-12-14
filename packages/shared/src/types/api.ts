@@ -55,3 +55,23 @@ export type DailyReportDto = {
   topProducts: { name: string; qty: number }[];
   transactions: TransactionDto[];
 };
+
+export type PeriodProductStat = {
+  name: string;
+  qty: number;
+  revenue: number;
+};
+
+export type PeriodDailyRow = {
+  date: string;
+  totalOmzet: number;
+  transactionCount: number;
+};
+
+export type PeriodReportDto = {
+  totalOmzet: number;
+  transactionCount: number;
+  averageTicket: number;
+  topProducts: PeriodProductStat[];
+  dailyBreakdown: PeriodDailyRow[];
+};

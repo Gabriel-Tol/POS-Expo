@@ -10,6 +10,7 @@
     "./validators/products": "./src/validators/products.ts",
     "./validators/reports": "./src/validators/reports.ts",
     "./validators/transactions": "./src/validators/transactions.ts",
+    "./csv": "./src/csv.ts",
     "./types": "./src/types/api.ts",
     "./site": "./src/site.ts"
   },
