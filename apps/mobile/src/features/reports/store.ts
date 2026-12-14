@@ -1,16 +1,22 @@
 import { getDb } from "@/lib/db";
-import { summarize, type DailyReport } from "./report";
+import { dayWindow, summarize, type DailyReport } from "./report";
 
 export type { DailyReport };
 
 // Sales of one local calendar day, read from SQLite (works offline).
-export async function getDailyReport(day: Date): Promise<DailyReport> {
-  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate());
-  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-  const from = start.toISOString();
-  const to = end.toISOString();
-
+export async function getDailyReport(
+  day: Date,
+  userId?: string | null,
+): Promise<DailyReport> {
+  const { from, to } = dayWindow(day);
   const db = await getDb();
+
+  const userClause = userId ? " AND (user_id = ? OR user_id IS NULL)" : "";
+  const joinedUserClause = userId
+    ? " AND (t.user_id = ? OR t.user_id IS NULL)"
+    : "";
+  const params = userId ? [from, to, userId] : [from, to];
+
   const [rows, itemRows] = await Promise.all([
     db.getAllAsync<{
       id: string;
@@ -22,10 +28,9 @@ export async function getDailyReport(day: Date): Promise<DailyReport> {
       sync_status: "pending" | "synced";
     }>(
       `SELECT id, no_receipt, total, amount_paid, change, sold_at, sync_status
-       FROM transactions WHERE sold_at >= ? AND sold_at < ?
+       FROM transactions WHERE sold_at >= ? AND sold_at < ?${userClause}
        ORDER BY sold_at DESC`,
-      from,
-      to,
+      ...params,
     ),
     db.getAllAsync<{
       transaction_id: string;
@@ -36,10 +41,9 @@ export async function getDailyReport(day: Date): Promise<DailyReport> {
       `SELECT i.transaction_id, i.product_name, i.price, i.qty
        FROM transaction_items i
        JOIN transactions t ON t.id = i.transaction_id
-       WHERE t.sold_at >= ? AND t.sold_at < ?
+       WHERE t.sold_at >= ? AND t.sold_at < ?${joinedUserClause}
        ORDER BY i.product_name`,
-      from,
-      to,
+      ...params,
     ),
   ]);
   return summarize(rows, itemRows);

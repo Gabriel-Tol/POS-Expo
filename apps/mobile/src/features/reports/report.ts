@@ -1,3 +1,5 @@
+import type { DailyReportDto } from "@starter/shared/types";
+
 // Pure report math — no SQLite here — so the aggregation is unit-testable.
 export type TxnRow = {
   id: string;
@@ -30,6 +32,12 @@ export function dayKey(day: Date): string {
   return `${day.getFullYear()}-${p(day.getMonth() + 1)}-${p(day.getDate())}`;
 }
 
+export function dayWindow(day: Date): { from: string; to: string } {
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  return { from: start.toISOString(), to: end.toISOString() };
+}
+
 export function summarize(rows: TxnRow[], itemRows: ItemRow[]): DailyReport {
   const itemsByTxn = new Map<string, ReportItem[]>();
   const qtyByName = new Map<string, number>();
@@ -55,8 +63,60 @@ export function summarize(rows: TxnRow[], itemRows: ItemRow[]): DailyReport {
     transactionCount: rows.length,
     topProducts: [...qtyByName.entries()]
       .map(([name, qty]) => ({ name, qty }))
-      .sort((a, b) => b.qty - a.qty)
+      .sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name))
       .slice(0, 3),
     transactions,
   };
+}
+
+export function mergeDailyReport(
+  local: DailyReport,
+  server: DailyReportDto | null,
+): DailyReport {
+  if (!server) return local;
+
+  const byId = new Map<string, { txn: TxnRow; items: ItemRow[] }>();
+
+  for (const txn of local.transactions) {
+    const { items, ...row } = txn;
+    byId.set(txn.id, {
+      txn: row,
+      items: items.map((item) => ({
+        transaction_id: txn.id,
+        product_name: item.name,
+        price: item.price,
+        qty: item.qty,
+      })),
+    });
+  }
+
+  for (const txn of server.transactions) {
+    byId.set(txn.id, {
+      txn: {
+        id: txn.id,
+        no_receipt: txn.noReceipt,
+        total: txn.total,
+        amount_paid: txn.amountPaid,
+        change: txn.change,
+        sold_at: txn.soldAt,
+        sync_status: "synced",
+      },
+      items: txn.items.map((item) => ({
+        transaction_id: txn.id,
+        product_name: item.productName,
+        price: item.price,
+        qty: item.qty,
+      })),
+    });
+  }
+
+  const merged = [...byId.values()].sort(
+    (a, b) =>
+      b.txn.sold_at.localeCompare(a.txn.sold_at) ||
+      b.txn.id.localeCompare(a.txn.id),
+  );
+  return summarize(
+    merged.map((entry) => entry.txn),
+    merged.flatMap((entry) => entry.items),
+  );
 }
