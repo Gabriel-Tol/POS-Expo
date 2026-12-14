@@ -25,6 +25,15 @@ export type NoteDto = {
 
 export type AdminNoteDto = NoteDto & { ownerName: string; ownerEmail: string };
 
+export type UserDto = {
+  id: string;
+  name: string;
+  email: string;
+  role: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type TransactionItemDto = {
   id: string;
   productId: string | null;

@@ -11,11 +11,13 @@ import { HttpError } from "../lib/http-error";
 import { requireAuth, requirePermission } from "../middleware/auth";
 import { requireTrustedOrigin } from "../middleware/origin";
 import { deleteAnyNote, listAnyNotes } from "../services/notes.service";
+import { listUsers, setUserRole } from "../services/users.service";
 import {
   exportAnyTransactionsCsv,
   getAnyDailyReport,
   getAnyPeriodReport,
 } from "../services/reports.service";
+import { z } from "zod";
 
 // Cross-account endpoints. Order matters: 401 without a session, 403 for an
 // untrusted origin, then 403 without the permission — all before a service runs.
@@ -40,6 +42,27 @@ adminRouter.delete(
     if (!(await deleteAnyNote(id)))
       throw new HttpError(404, "NOT_FOUND", "Note not found.");
     res.status(204).end();
+  },
+);
+
+adminRouter.get(
+  "/users",
+  requirePermission({ users: ["read-any"] }),
+  async (req, res) => {
+    res.json(await listUsers());
+  },
+);
+
+adminRouter.post(
+  "/users/role",
+  requirePermission({ users: ["manage-any"] }),
+  async (req, res) => {
+    const { email, role } = z
+      .object({ email: z.string().email(), role: z.enum(["user", "admin"]) })
+      .parse(req.body);
+    const updated = await setUserRole(email, role);
+    if (!updated) throw new HttpError(404, "NOT_FOUND", "User not found.");
+    res.json({ data: updated });
   },
 );
 

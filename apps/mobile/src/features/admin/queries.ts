@@ -1,11 +1,12 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { ListNotesInput } from "@starter/shared/validators/notes";
-import { listAnyNotes } from "./api";
+import { listAnyNotes, listUsers } from "./api";
 
 export const adminKeys = {
   all: ["admin"] as const,
   notes: (params: ListNotesInput) =>
     [...adminKeys.all, "notes", params] as const,
+  users: () => [...adminKeys.all, "users"] as const,
 };
 
 export function adminNotesQuery(
@@ -14,5 +15,12 @@ export function adminNotesQuery(
   return queryOptions({
     queryKey: adminKeys.notes(params),
     queryFn: ({ signal }) => listAnyNotes(params, signal),
+  });
+}
+
+export function adminUsersQuery() {
+  return queryOptions({
+    queryKey: adminKeys.users(),
+    queryFn: ({ signal }) => listUsers(signal),
   });
 }

@@ -1,4 +1,4 @@
-import type { AdminNoteDto, Paginated } from "@starter/shared/types";
+import type { AdminNoteDto, Paginated, UserDto } from "@starter/shared/types";
 import type { ListNotesInput } from "@starter/shared/validators/notes";
 import { apiFetch } from "@/lib/api/client";
 
@@ -15,5 +15,17 @@ export function listAnyNotes(params: ListNotesInput, signal?: AbortSignal) {
 export function deleteAnyNote(id: string) {
   return apiFetch<void>(`/api/admin/notes/${encodeURIComponent(id)}`, {
     method: "DELETE",
+  });
+}
+
+export function listUsers(signal?: AbortSignal) {
+  return apiFetch<Paginated<UserDto>>("/api/admin/users", { signal });
+}
+
+export function setUserRole(email: string, role: "user" | "admin", signal?: AbortSignal) {
+  return apiFetch<void>("/api/admin/users/role", {
+    method: "POST",
+    body: { email, role },
+    signal,
   });
 }

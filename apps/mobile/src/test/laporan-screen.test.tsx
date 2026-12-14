@@ -6,6 +6,8 @@ import type { DailyReport } from "@/features/reports/report";
 
 const mockUseDailyReport = jest.fn();
 const mockUsePeriodReport = jest.fn();
+const mockUseAdminDailyReport = jest.fn();
+const mockUseAdminPeriodReport = jest.fn();
 const mockExportPeriodReport =
   jest.fn<
     (
@@ -13,16 +15,21 @@ const mockExportPeriodReport =
       userId: string,
     ) => Promise<{ ok: true; method: "shared" | "copied" } | { ok: false; message: string }>
   >();
+const mockExportAdminPeriodReport = jest.fn();
 
 jest.mock("lucide-react-native", () => ({
   ChevronLeft: () => null,
   ChevronRight: () => null,
   Share2: () => null,
+  Users: () => null,
 }));
 jest.mock("@/lib/auth-client", () => ({
   authClient: {
-    useSession: () => ({ data: { user: { id: "user-1" } } }),
+    useSession: () => ({ data: { user: { id: "user-1", role: "user" } } }),
   },
+}));
+jest.mock("@starter/shared/permissions", () => ({
+  roleHasPermission: () => false,
 }));
 jest.mock("@/features/sync/components/sync-status", () => ({
   SyncStatusBanner: () => null,
@@ -30,10 +37,14 @@ jest.mock("@/features/sync/components/sync-status", () => ({
 jest.mock("@/features/reports/hooks", () => ({
   useDailyReport: () => mockUseDailyReport(),
   usePeriodReport: (mode: "week" | "month") => mockUsePeriodReport(mode),
+  useAdminDailyReport: () => mockUseAdminDailyReport(),
+  useAdminPeriodReport: (mode: "week" | "month") => mockUseAdminPeriodReport(mode),
 }));
 jest.mock("@/features/reports/queries", () => ({
   exportPeriodReport: (mode: "week" | "month", userId: string) =>
     mockExportPeriodReport(mode, userId),
+  exportAdminPeriodReport: (mode: "week" | "month") =>
+    mockExportAdminPeriodReport(mode),
 }));
 
 const dailyData: DailyReport = {

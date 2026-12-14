@@ -1,10 +1,17 @@
 import { queryOptions } from "@tanstack/react-query";
 import { Share } from "react-native";
 import { setStringAsync } from "expo-clipboard";
-import type { PeriodReportDto } from "@starter/shared/types";
+import type { DailyReportDto, PeriodReportDto } from "@starter/shared/types";
 import { ApiError } from "@/lib/api/client";
 import { refreshSession } from "@/lib/auth-client";
-import { fetchDailyReport, fetchPeriodCsv, fetchPeriodReport } from "./api";
+import {
+  fetchAdminDailyReport,
+  fetchAdminPeriodCsv,
+  fetchAdminPeriodReport,
+  fetchDailyReport,
+  fetchPeriodCsv,
+  fetchPeriodReport,
+} from "./api";
 import {
   buildPeriodCsv,
   dayKey,
@@ -25,6 +32,10 @@ export const reportsKeys = {
     [...reportsKeys.all, "daily", key, userId ?? "anon"] as const,
   period: (mode: PeriodMode, userId?: string | null, day = dayKey(new Date())) =>
     [...reportsKeys.all, "period", mode, day, userId ?? "anon"] as const,
+  adminDaily: (key: string) =>
+    [...reportsKeys.all, "admin", "daily", key] as const,
+  adminPeriod: (mode: PeriodMode, day = dayKey(new Date())) =>
+    [...reportsKeys.all, "admin", "period", mode, day] as const,
 };
 
 export async function loadMergedDailyReport(
@@ -53,6 +64,22 @@ export function dailyReportQuery(day: Date, userId?: string | null) {
     queryKey: reportsKeys.daily(dayKey(day), userId),
     queryFn: ({ signal }) => loadMergedDailyReport(day, userId, signal),
     enabled: Boolean(userId),
+    networkMode: "offlineFirst" as const,
+  });
+}
+
+export async function loadAdminDailyReport(
+  day: Date,
+  signal?: AbortSignal,
+): Promise<DailyReportDto> {
+  const { from, to } = dayWindow(day);
+  return fetchAdminDailyReport(from, to, signal);
+}
+
+export function adminDailyReportQuery(day: Date) {
+  return queryOptions({
+    queryKey: reportsKeys.adminDaily(dayKey(day)),
+    queryFn: ({ signal }) => loadAdminDailyReport(day, signal),
     networkMode: "offlineFirst" as const,
   });
 }
@@ -92,6 +119,25 @@ export function periodReportQuery(
     queryKey: reportsKeys.period(mode, userId, dayKey(now)),
     queryFn: ({ signal }) => loadMergedPeriodReport(mode, userId, { signal, now }),
     enabled: Boolean(userId),
+    networkMode: "offlineFirst" as const,
+  });
+}
+
+export async function loadAdminPeriodReport(
+  mode: PeriodMode,
+  options: { signal?: AbortSignal; now?: Date } = {},
+): Promise<PeriodReportDto> {
+  const { from, to, utcOffsetMinutes } = periodWindow(mode, options.now);
+  return fetchAdminPeriodReport(from, to, utcOffsetMinutes, options.signal);
+}
+
+export function adminPeriodReportQuery(
+  mode: PeriodMode,
+  now: Date = new Date(),
+) {
+  return queryOptions({
+    queryKey: reportsKeys.adminPeriod(mode, dayKey(now)),
+    queryFn: ({ signal }) => loadAdminPeriodReport(mode, { signal, now }),
     networkMode: "offlineFirst" as const,
   });
 }
@@ -141,6 +187,33 @@ export async function exportPeriodReport(
 
   try {
     const res = await Share.share({ message: csv, title: "Laporan Kasir" });
+    if (res.action !== Share.dismissedAction) {
+      return { ok: true, method: "shared" };
+    }
+  } catch {
+    // Share sheet unavailable (e.g. web/unsupported); fall through to clipboard.
+  }
+  await setStringAsync(csv);
+  return { ok: true, method: "copied" };
+}
+
+export async function exportAdminPeriodReport(
+  mode: PeriodMode,
+): Promise<ExportResult> {
+  const { from, to, utcOffsetMinutes } = periodWindow(mode);
+
+  let csv: string;
+  try {
+    csv = await fetchAdminPeriodCsv(from, to, utcOffsetMinutes);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      refreshSession();
+    }
+    return { ok: false, message: "Gagal mengekspor laporan admin." };
+  }
+
+  try {
+    const res = await Share.share({ message: csv, title: "Laporan Semua Kasir" });
     if (res.action !== Share.dismissedAction) {
       return { ok: true, method: "shared" };
     }
