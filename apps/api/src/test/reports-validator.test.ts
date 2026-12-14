@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { formatTransactionsCsv, localDateKey } from "@starter/shared/csv";
+import { roleHasPermission } from "@starter/shared/permissions";
 import {
+  listProductsQuerySchema,
+  syncProductsSchema,
+} from "@starter/shared/validators/products";
+import {
+  adminDailyReportQuerySchema,
+  adminPeriodReportQuerySchema,
   dailyReportQuerySchema,
   periodReportQuerySchema,
 } from "@starter/shared/validators/reports";
@@ -108,6 +115,7 @@ describe("periodReportQuerySchema", () => {
 const row = (
   overrides: Partial<{
     noReceipt: string;
+    cashierName: string;
     soldAt: string;
     total: number;
     amountPaid: number;
@@ -177,5 +185,103 @@ describe("formatTransactionsCsv", () => {
       formatTransactionsCsv([row({ noReceipt: "\n=1+1" })], 0),
     ).toContain("'\n=1+1");
     expect(formatTransactionsCsv([], 0, false)).toBe("");
+  });
+
+  it("includes escaped cashier column when includeCashier is true", () => {
+    const csv = formatTransactionsCsv(
+      [row({ cashierName: "=Budi" })],
+      420,
+      true,
+      true,
+    );
+    expect(csv).toBe(
+      [
+        "no_receipt,cashier,sold_at,total,amount_paid,change,items",
+        'TRX-001,\'=Budi,2026-12-14 01:00,50000,60000,10000,"2x Kopi Susu (25000); 1x Teh Manis (10000)"',
+        "",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("multi-kasir permissions and schemas", () => {
+  it("grants products:manage and reports:read-any to admin only", () => {
+    expect(
+      roleHasPermission("admin", {
+        products: ["manage"],
+        reports: ["read-any"],
+      }),
+    ).toBe(true);
+    expect(roleHasPermission("user", { products: ["manage"] })).toBe(false);
+    expect(roleHasPermission("user", { reports: ["read-any"] })).toBe(false);
+    expect(roleHasPermission(null, { products: ["manage"] })).toBe(false);
+  });
+
+  it("validates syncProductsSchema and listProductsQuerySchema", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(
+      syncProductsSchema.safeParse({
+        products: [
+          {
+            id,
+            name: "Kopi Susu",
+            price: 12000,
+            stock: null,
+            deletedAt: null,
+            updatedAt: "2026-12-14T10:00:00.000Z",
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(syncProductsSchema.safeParse({ products: [] }).success).toBe(false);
+    expect(
+      syncProductsSchema.safeParse({
+        products: [
+          {
+            id,
+            name: "Kopi Susu",
+            price: 0,
+            stock: 5,
+            deletedAt: null,
+            updatedAt: "2026-12-14T10:00:00.000Z",
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(listProductsQuerySchema.safeParse({}).success).toBe(true);
+    expect(
+      listProductsQuerySchema.safeParse({ since: "2026-12-14T00:00:00.000Z" })
+        .success,
+    ).toBe(true);
+    expect(listProductsQuerySchema.safeParse({ extra: 1 }).success).toBe(false);
+  });
+
+  it("validates admin report schemas with optional cashierId", () => {
+    expect(
+      adminDailyReportQuerySchema.safeParse({
+        from: "2026-12-13T17:00:00.000Z",
+        to: "2026-12-14T17:00:00.000Z",
+        cashierId: "kasir-1",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      adminPeriodReportQuerySchema.safeParse({
+        from: "2026-12-01T00:00:00.000Z",
+        to: "2026-12-08T00:00:00.000Z",
+        utcOffsetMinutes: 420,
+        cashierId: "kasir-1",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      adminPeriodReportQuerySchema.safeParse({
+        from: "2026-12-01T00:00:00.000Z",
+        to: "2026-12-08T00:00:00.000Z",
+        cashierId: "",
+      }).success,
+    ).toBe(false);
   });
 });

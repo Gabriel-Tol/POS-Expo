@@ -55,7 +55,33 @@ export const checkoutSchema = z
   })
   .strict();
 
+export const syncProductItemSchema = z
+  .object({
+    id: productIdSchema,
+    name,
+    price,
+    stock,
+    deletedAt: z.iso.datetime().nullable(),
+    updatedAt: z.iso.datetime(),
+  })
+  .strict();
+
+export const syncProductsSchema = z
+  .object({
+    products: z.array(syncProductItemSchema).min(1).max(100),
+  })
+  .strict();
+
+export const listProductsQuerySchema = z
+  .object({
+    since: z.iso.datetime().optional(),
+  })
+  .strict();
+
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
 export type CheckoutLineInput = z.infer<typeof checkoutLineSchema>;
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+export type SyncProductItemInput = z.infer<typeof syncProductItemSchema>;
+export type SyncProductsInput = z.infer<typeof syncProductsSchema>;
+export type ListProductsQueryInput = z.infer<typeof listProductsQuerySchema>;

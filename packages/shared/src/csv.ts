@@ -6,6 +6,7 @@ export type CsvTransactionItem = {
 
 export type CsvTransactionRow = {
   noReceipt: string;
+  cashierName?: string;
   soldAt: string;
   total: number;
   amountPaid: number;
@@ -14,6 +15,8 @@ export type CsvTransactionRow = {
 };
 
 const CSV_HEADER = "no_receipt,sold_at,total,amount_paid,change,items";
+const CSV_HEADER_WITH_CASHIER =
+  "no_receipt,cashier,sold_at,total,amount_paid,change,items";
 
 function quote(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
@@ -61,24 +64,27 @@ export function formatTransactionsCsv(
   rows: CsvTransactionRow[],
   utcOffsetMinutes: number,
   includeHeader = true,
+  includeCashier = false,
 ): string {
   const lines: string[] = [];
-  if (includeHeader) lines.push(CSV_HEADER);
+  if (includeHeader) {
+    lines.push(includeCashier ? CSV_HEADER_WITH_CASHIER : CSV_HEADER);
+  }
 
   for (const row of rows) {
     const itemsCell = row.items
       .map((item) => `${item.qty}x ${item.productName} (${item.price})`)
       .join("; ");
-    lines.push(
-      [
-        escapeCell(row.noReceipt),
-        formatLocalTimestamp(row.soldAt, utcOffsetMinutes),
-        row.total,
-        row.amountPaid,
-        row.change,
-        escapeItemsCell(itemsCell),
-      ].join(","),
+    const fields: (string | number)[] = [escapeCell(row.noReceipt)];
+    if (includeCashier) fields.push(escapeCell(row.cashierName ?? ""));
+    fields.push(
+      formatLocalTimestamp(row.soldAt, utcOffsetMinutes),
+      row.total,
+      row.amountPaid,
+      row.change,
+      escapeItemsCell(itemsCell),
     );
+    lines.push(fields.join(","));
   }
   return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
 }

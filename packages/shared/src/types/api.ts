@@ -36,6 +36,7 @@ export type TransactionItemDto = {
 export type TransactionDto = {
   id: string;
   noReceipt: string;
+  cashierName?: string;
   total: number;
   amountPaid: number;
   change: number;
@@ -47,6 +48,20 @@ export type TransactionDto = {
 export type SyncTransactionsResult = {
   accepted: string[];
   duplicates: string[];
+};
+
+export type ProductDto = {
+  id: string;
+  name: string;
+  price: number;
+  stock: number | null;
+  deletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SyncProductsResult = {
+  accepted: string[];
 };
 
 export type DailyReportDto = {
@@ -68,10 +83,18 @@ export type PeriodDailyRow = {
   transactionCount: number;
 };
 
+export type PeriodCashierRow = {
+  userId: string;
+  name: string;
+  totalOmzet: number;
+  transactionCount: number;
+};
+
 export type PeriodReportDto = {
   totalOmzet: number;
   transactionCount: number;
   averageTicket: number;
   topProducts: PeriodProductStat[];
   dailyBreakdown: PeriodDailyRow[];
+  cashierBreakdown?: PeriodCashierRow[];
 };
