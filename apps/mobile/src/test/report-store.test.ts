@@ -11,7 +11,20 @@ jest.mock("@/lib/db", () => ({
 }));
 
 describe("getDailyReport", () => {
+  it("returns empty report without querying SQLite when userId is absent", async () => {
+    mockGetAllAsync.mockClear();
+    const report = await getDailyReport(new Date(2026, 11, 14, 10, 0), null);
+    expect(mockGetAllAsync).not.toHaveBeenCalled();
+    expect(report).toEqual({
+      totalOmzet: 0,
+      transactionCount: 0,
+      topProducts: [],
+      transactions: [],
+    });
+  });
+
   it("scopes local SQLite queries to the active user (plus legacy NULL rows)", async () => {
+    mockGetAllAsync.mockClear();
     mockGetAllAsync.mockResolvedValue([]);
 
     await getDailyReport(new Date(2026, 11, 14, 10, 0), "user-b");

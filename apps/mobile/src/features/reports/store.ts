@@ -8,14 +8,10 @@ export async function getDailyReport(
   day: Date,
   userId?: string | null,
 ): Promise<DailyReport> {
+  if (!userId) return summarize([], []);
+
   const { from, to } = dayWindow(day);
   const db = await getDb();
-
-  const userClause = userId ? " AND (user_id = ? OR user_id IS NULL)" : "";
-  const joinedUserClause = userId
-    ? " AND (t.user_id = ? OR t.user_id IS NULL)"
-    : "";
-  const params = userId ? [from, to, userId] : [from, to];
 
   const [rows, itemRows] = await Promise.all([
     db.getAllAsync<{
@@ -28,9 +24,12 @@ export async function getDailyReport(
       sync_status: "pending" | "synced";
     }>(
       `SELECT id, no_receipt, total, amount_paid, change, sold_at, sync_status
-       FROM transactions WHERE sold_at >= ? AND sold_at < ?${userClause}
+       FROM transactions
+       WHERE sold_at >= ? AND sold_at < ? AND (user_id = ? OR user_id IS NULL)
        ORDER BY sold_at DESC`,
-      ...params,
+      from,
+      to,
+      userId,
     ),
     db.getAllAsync<{
       transaction_id: string;
@@ -41,9 +40,11 @@ export async function getDailyReport(
       `SELECT i.transaction_id, i.product_name, i.price, i.qty
        FROM transaction_items i
        JOIN transactions t ON t.id = i.transaction_id
-       WHERE t.sold_at >= ? AND t.sold_at < ?${joinedUserClause}
+       WHERE t.sold_at >= ? AND t.sold_at < ? AND (t.user_id = ? OR t.user_id IS NULL)
        ORDER BY i.product_name`,
-      ...params,
+      from,
+      to,
+      userId,
     ),
   ]);
   return summarize(rows, itemRows);

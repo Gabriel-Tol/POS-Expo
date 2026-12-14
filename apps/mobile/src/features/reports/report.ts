@@ -78,6 +78,7 @@ export function mergeDailyReport(
   const byId = new Map<string, { txn: TxnRow; items: ItemRow[] }>();
 
   for (const txn of local.transactions) {
+    if (txn.sync_status !== "pending") continue;
     const { items, ...row } = txn;
     byId.set(txn.id, {
       txn: row,
@@ -112,8 +113,8 @@ export function mergeDailyReport(
 
   const merged = [...byId.values()].sort(
     (a, b) =>
-      b.txn.sold_at.localeCompare(a.txn.sold_at) ||
-      b.txn.id.localeCompare(a.txn.id),
+      Date.parse(b.txn.sold_at) - Date.parse(a.txn.sold_at) ||
+      (b.txn.id > a.txn.id ? 1 : b.txn.id < a.txn.id ? -1 : 0),
   );
   return summarize(
     merged.map((entry) => entry.txn),

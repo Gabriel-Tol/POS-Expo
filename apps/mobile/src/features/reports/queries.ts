@@ -6,6 +6,7 @@ import {
   dayKey,
   dayWindow,
   mergeDailyReport,
+  summarize,
   type DailyReport,
 } from "./report";
 import { getDailyReport } from "./store";
@@ -21,8 +22,8 @@ export async function loadMergedDailyReport(
   userId?: string | null,
   signal?: AbortSignal,
 ): Promise<DailyReport> {
+  if (!userId) return summarize([], []);
   const local = await getDailyReport(day, userId);
-  if (!userId) return local;
 
   const { from, to } = dayWindow(day);
   try {
@@ -41,6 +42,7 @@ export function dailyReportQuery(day: Date, userId?: string | null) {
   return queryOptions({
     queryKey: reportsKeys.daily(dayKey(day), userId),
     queryFn: ({ signal }) => loadMergedDailyReport(day, userId, signal),
+    enabled: Boolean(userId),
     networkMode: "offlineFirst" as const,
   });
 }

@@ -14,10 +14,11 @@ const mockFetchDailyReport =
   jest.fn<
     (from: string, to: string, signal?: AbortSignal) => Promise<DailyReportDto>
   >();
+const mockRefreshSession = jest.fn();
 
 jest.mock("@/lib/auth-client", () => ({
   authClient: { getCookie: jest.fn(async () => null) },
-  refreshSession: jest.fn(),
+  refreshSession: () => mockRefreshSession(),
 }));
 jest.mock("@/features/reports/store", () => ({
   getDailyReport: (day: Date, userId?: string | null) =>
@@ -95,6 +96,16 @@ describe("mergeDailyReport", () => {
           sync_status: "pending",
           items: [{ name: "Teh Manis", price: 5000, qty: 2 }],
         },
+        {
+          id: "id-stale-synced",
+          no_receipt: "TRX-STALE",
+          total: 99000,
+          amount_paid: 99000,
+          change: 0,
+          sold_at: "2026-12-14T08:00:00.000Z",
+          sync_status: "synced",
+          items: [{ name: "Legacy", price: 99000, qty: 1 }],
+        },
       ],
     };
 
@@ -162,6 +173,7 @@ describe("loadMergedDailyReport", () => {
   beforeEach(() => {
     mockGetDailyReport.mockReset();
     mockFetchDailyReport.mockReset();
+    mockRefreshSession.mockReset();
   });
 
   it("falls back to local report when fetchDailyReport fails", async () => {
@@ -180,15 +192,47 @@ describe("loadMergedDailyReport", () => {
 
     expect(mockGetDailyReport).toHaveBeenCalledWith(day, "user-1");
     expect(mockFetchDailyReport).toHaveBeenCalledTimes(1);
+    expect(mockRefreshSession).not.toHaveBeenCalled();
     expect(result).toEqual(local);
   });
 
-  it("skips server fetch when userId is absent", async () => {
+  it("refreshes session on 401 and still returns local report", async () => {
     mockGetDailyReport.mockResolvedValue(emptyLocal);
+    mockFetchDailyReport.mockRejectedValue(
+      new ApiError(401, "UNAUTHORIZED", "Expired"),
+    );
 
+    const result = await loadMergedDailyReport(
+      new Date(2026, 11, 14, 12, 0),
+      "user-1",
+    );
+
+    expect(mockRefreshSession).toHaveBeenCalledTimes(1);
+    expect(result).toEqual(emptyLocal);
+  });
+
+  it("rethrows when the request signal is aborted", async () => {
+    const controller = new AbortController();
+    mockGetDailyReport.mockResolvedValue(emptyLocal);
+    mockFetchDailyReport.mockImplementation(async () => {
+      controller.abort();
+      throw new Error("Aborted");
+    });
+
+    await expect(
+      loadMergedDailyReport(
+        new Date(2026, 11, 14, 12, 0),
+        "user-1",
+        controller.signal,
+      ),
+    ).rejects.toThrow("Aborted");
+  });
+
+  it("skips local and server reads when userId is absent", async () => {
     const day = new Date(2026, 11, 14, 12, 0);
     const result = await loadMergedDailyReport(day, null);
 
+    expect(mockGetDailyReport).not.toHaveBeenCalled();
     expect(mockFetchDailyReport).not.toHaveBeenCalled();
     expect(result).toEqual(emptyLocal);
   });
