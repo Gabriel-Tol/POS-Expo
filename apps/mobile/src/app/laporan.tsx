@@ -1,18 +1,31 @@
 import { useMemo, useState } from "react";
-import { FlatList, Modal, Pressable, View } from "react-native";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { FlatList, Modal, Pressable, ScrollView, View } from "react-native";
+import { ChevronLeft, ChevronRight, Share2 } from "lucide-react-native";
+import type { PeriodReportDto } from "@starter/shared/types";
 import { ListState } from "@/components/list-state";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { useDailyReport } from "@/features/reports/hooks";
+import { useDailyReport, usePeriodReport } from "@/features/reports/hooks";
+import { exportPeriodReport } from "@/features/reports/queries";
 import {
   dayKey,
+  periodWindow,
   type DailyReport,
+  type PeriodMode,
   type ReportTransaction,
 } from "@/features/reports/report";
 import { SyncStatusBanner } from "@/features/sync/components/sync-status";
+import { authClient } from "@/lib/auth-client";
 import { formatRupiah } from "@/lib/money";
+
+type ReportMode = "day" | PeriodMode;
+
+const MODES: { id: ReportMode; label: string }[] = [
+  { id: "day", label: "Harian" },
+  { id: "week", label: "7 Hari" },
+  { id: "month", label: "Bulan Ini" },
+];
 
 const dateFormat = new Intl.DateTimeFormat("id-ID", {
   weekday: "long",
@@ -20,12 +33,58 @@ const dateFormat = new Intl.DateTimeFormat("id-ID", {
   month: "long",
   year: "numeric",
 });
+const shortDateFormat = new Intl.DateTimeFormat("id-ID", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
 const timeFormat = new Intl.DateTimeFormat("id-ID", {
   hour: "2-digit",
   minute: "2-digit",
 });
 
+function formatLocalDay(yyyyMmDd: string): string {
+  const [y, m, d] = yyyyMmDd.split("-").map(Number);
+  return shortDateFormat.format(new Date(y, (m ?? 1) - 1, d ?? 1));
+}
+
+function periodSubtitle(mode: PeriodMode): string {
+  const { from, to } = periodWindow(mode);
+  const start = new Date(from);
+  // `to` is exclusive tomorrow midnight, so subtract 1 ms to land on today.
+  const end = new Date(Date.parse(to) - 1);
+  return `${shortDateFormat.format(start)} – ${shortDateFormat.format(end)}`;
+}
+
 export default function LaporanScreen() {
+  const [mode, setMode] = useState<ReportMode>("day");
+
+  return (
+    <View className="flex-1 bg-background">
+      <View className="flex-row gap-2 border-b border-border px-6 py-3">
+        {MODES.map((item) => {
+          const active = mode === item.id;
+          return (
+            <Button
+              key={item.id}
+              testID={`mode-${item.id}`}
+              variant={active ? "default" : "outline"}
+              size="sm"
+              className="flex-1"
+              onPress={() => setMode(item.id)}
+            >
+              <Text>{item.label}</Text>
+            </Button>
+          );
+        })}
+      </View>
+
+      {mode === "day" ? <DailyView /> : <PeriodView mode={mode} />}
+    </View>
+  );
+}
+
+function DailyView() {
   const [day, setDay] = useState(() => new Date());
   const [detail, setDetail] = useState<ReportTransaction | null>(null);
   const report = useDailyReport(day);
@@ -40,7 +99,7 @@ export default function LaporanScreen() {
   );
 
   return (
-    <View className="flex-1 bg-background">
+    <View className="flex-1">
       <FlatList
         contentContainerClassName="gap-3 p-6"
         contentInsetAdjustmentBehavior="automatic"
@@ -187,6 +246,126 @@ export default function LaporanScreen() {
   );
 }
 
+function PeriodView({ mode }: { mode: PeriodMode }) {
+  const { data: session } = authClient.useSession();
+  const userId = session?.user.id ?? null;
+  const report = usePeriodReport(mode);
+  const [exporting, setExporting] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+
+  async function handleExport() {
+    if (!userId || exporting) return;
+    setExporting(true);
+    setFeedback(null);
+    try {
+      const result = await exportPeriodReport(mode, userId);
+      if (result.ok) {
+        setFeedback({
+          text:
+            result.method === "copied"
+              ? "Disalin ke clipboard (CSV)."
+              : "CSV siap dibagikan.",
+          isError: false,
+        });
+      } else {
+        setFeedback({ text: result.message, isError: true });
+      }
+    } catch {
+      setFeedback({ text: "Gagal mengekspor CSV.", isError: true });
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <ScrollView
+      className="flex-1"
+      contentContainerClassName="gap-3 p-6"
+      contentInsetAdjustmentBehavior="automatic"
+    >
+      <Text className="text-center text-sm text-muted-foreground">
+        {periodSubtitle(mode)}
+      </Text>
+      <SyncStatusBanner />
+      <PeriodSummary report={report.data} loading={report.isPending} />
+
+      <Button
+        testID="export-csv"
+        variant="outline"
+        disabled={!userId || exporting}
+        onPress={() => void handleExport()}
+      >
+        <Icon as={Share2} size={16} />
+        <Text>{exporting ? "Menyiapkan CSV…" : "Ekspor CSV"}</Text>
+      </Button>
+
+      {feedback ? (
+        <Text
+          testID="export-feedback"
+          className={
+            feedback.isError
+              ? "text-center text-sm text-destructive"
+              : "text-center text-sm text-muted-foreground"
+          }
+        >
+          {feedback.text}
+        </Text>
+      ) : null}
+
+      {report.data && report.data.topProducts.length > 0 ? (
+        <View className="gap-2 rounded-xl border border-border bg-card px-5 py-4">
+          <Text className="text-sm font-semibold">Paling laris (Top 10)</Text>
+          {report.data.topProducts.map((product) => (
+            <View
+              key={product.name}
+              className="flex-row items-center justify-between gap-3"
+            >
+              <Text className="flex-1" numberOfLines={1}>
+                {product.name}
+              </Text>
+              <Text className="text-sm text-muted-foreground">
+                {product.qty} terjual · {formatRupiah(product.revenue)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      <View className="gap-2">
+        <Text className="text-sm font-semibold">Rincian per hari</Text>
+        {report.data && report.data.dailyBreakdown.length > 0 ? (
+          report.data.dailyBreakdown.map((row) => (
+            <View
+              key={row.date}
+              className="flex-row items-center justify-between rounded-xl border border-border bg-card px-5 py-3.5"
+            >
+              <View>
+                <Text className="font-medium">{formatLocalDay(row.date)}</Text>
+                <Text className="text-xs text-muted-foreground">
+                  {row.transactionCount} transaksi
+                </Text>
+              </View>
+              <Text className="font-semibold text-primary">
+                {formatRupiah(row.totalOmzet)}
+              </Text>
+            </View>
+          ))
+        ) : (
+          <ListState
+            loading={report.isPending}
+            error={report.error}
+            onRetry={() => void report.refetch()}
+            empty="Belum ada transaksi pada periode ini."
+          />
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
 function Summary({
   report,
   loading,
@@ -204,6 +383,29 @@ function Summary({
       </Text>
       <Text className="text-sm text-muted-foreground" testID="report-count">
         {report?.transactionCount ?? 0} transaksi
+      </Text>
+    </View>
+  );
+}
+
+function PeriodSummary({
+  report,
+  loading,
+}: {
+  report: PeriodReportDto | undefined;
+  loading: boolean;
+}) {
+  return (
+    <View className="gap-2 rounded-xl border border-primary/30 bg-secondary px-5 py-5">
+      <Text className="text-sm text-muted-foreground">
+        {loading ? "Menghitung…" : "Total omzet"}
+      </Text>
+      <Text className="text-3xl font-semibold text-primary" testID="period-total">
+        {formatRupiah(report?.totalOmzet ?? 0)}
+      </Text>
+      <Text className="text-sm text-muted-foreground" testID="period-meta">
+        {report?.transactionCount ?? 0} transaksi · Rata-rata{" "}
+        {formatRupiah(report?.averageTicket ?? 0)}
       </Text>
     </View>
   );
