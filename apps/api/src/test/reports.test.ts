@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../app";
 import { exportTransactionsCsv } from "../services/reports.service";
-import { agent, originHeader, signUp } from "./helpers";
+import { agent, originHeader, setRole, signUp } from "./helpers";
 
 const app = createApp();
 
@@ -434,5 +434,172 @@ describe("Period report API", () => {
     await expect(
       exportTransactionsCsv(userId, PERIOD_QUERY, 0),
     ).rejects.toMatchObject({ status: 422, code: "EXPORT_TOO_LARGE" });
+  });
+});
+
+describe("Admin multi-kasir reports", () => {
+  const NOV_PERIOD_QUERY = {
+    from: "2026-11-01T00:00:00.000Z",
+    to: "2026-11-30T00:00:00.000Z",
+    utcOffsetMinutes: 420,
+  };
+
+  it("requires authentication and reports:read-any permission", async () => {
+    const anon = agent(app);
+    for (const [path, query] of [
+      [
+        "/api/admin/reports/daily",
+        { from: "2026-11-13T17:00:00.000Z", to: "2026-11-14T17:00:00.000Z" },
+      ],
+      ["/api/admin/reports/summary", NOV_PERIOD_QUERY],
+      ["/api/admin/reports/export", NOV_PERIOD_QUERY],
+    ] as const) {
+      expect((await anon.get(path).query(query).set(originHeader)).status).toBe(
+        401,
+      );
+    }
+
+    const kasir = agent(app);
+    await signUp(kasir, "Kasir");
+    for (const [path, query] of [
+      [
+        "/api/admin/reports/daily",
+        { from: "2026-11-13T17:00:00.000Z", to: "2026-11-14T17:00:00.000Z" },
+      ],
+      ["/api/admin/reports/summary", NOV_PERIOD_QUERY],
+      ["/api/admin/reports/export", NOV_PERIOD_QUERY],
+    ] as const) {
+      const res = await kasir.get(path).query(query).set(originHeader);
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe("FORBIDDEN");
+    }
+  });
+
+  it("aggregates across cashiers, supports cashierId filter, and includes cashier column in CSV", async () => {
+    const owner = agent(app);
+    const ownerEmail = await signUp(owner, "Pemilik Toko");
+    await setRole(ownerEmail, "admin");
+
+    const kasir1 = agent(app);
+    await signUp(kasir1, "Budi");
+    const kasir1Id = await userIdOf(kasir1);
+
+    const kasir2 = agent(app);
+    await signUp(kasir2, "Siti");
+    const kasir2Id = await userIdOf(kasir2);
+
+    await kasir1
+      .post("/api/transactions/sync")
+      .set(originHeader)
+      .send({
+        transactions: [
+          makeTxn({
+            noReceipt: "TRX-K1",
+            soldAt: "2026-11-14T08:00:00.000Z",
+            total: 30000,
+            amountPaid: 50000,
+            change: 20000,
+            items: [
+              { productId: null, productName: "Kopi Susu", price: 15000, qty: 2 },
+            ],
+          }),
+        ],
+      })
+      .expect(200);
+
+    await kasir2
+      .post("/api/transactions/sync")
+      .set(originHeader)
+      .send({
+        transactions: [
+          makeTxn({
+            noReceipt: "TRX-K2",
+            soldAt: "2026-11-14T09:00:00.000Z",
+            total: 50000,
+            amountPaid: 50000,
+            change: 0,
+            items: [
+              { productId: null, productName: "Matcha", price: 25000, qty: 2 },
+            ],
+          }),
+        ],
+      })
+      .expect(200);
+
+    const daily = await owner
+      .get("/api/admin/reports/daily")
+      .query({
+        from: "2026-11-13T17:00:00.000Z",
+        to: "2026-11-14T17:00:00.000Z",
+      })
+      .set(originHeader);
+    expect(daily.status).toBe(200);
+    expect(daily.body.data.totalOmzet).toBe(80000);
+    expect(daily.body.data.transactionCount).toBe(2);
+    expect(
+      daily.body.data.transactions.map(
+        (t: { noReceipt: string; cashierName?: string }) => ({
+          noReceipt: t.noReceipt,
+          cashierName: t.cashierName,
+        }),
+      ),
+    ).toEqual([
+      { noReceipt: "TRX-K2", cashierName: "Siti" },
+      { noReceipt: "TRX-K1", cashierName: "Budi" },
+    ]);
+
+    const summary = await owner
+      .get("/api/admin/reports/summary")
+      .query(NOV_PERIOD_QUERY)
+      .set(originHeader);
+    expect(summary.status).toBe(200);
+    expect(summary.body.data.totalOmzet).toBe(80000);
+    expect(summary.body.data.transactionCount).toBe(2);
+    expect(summary.body.data.cashierBreakdown).toEqual([
+      {
+        userId: kasir2Id,
+        name: "Siti",
+        totalOmzet: 50000,
+        transactionCount: 1,
+      },
+      {
+        userId: kasir1Id,
+        name: "Budi",
+        totalOmzet: 30000,
+        transactionCount: 1,
+      },
+    ]);
+
+    const filtered = await owner
+      .get("/api/admin/reports/summary")
+      .query({ ...NOV_PERIOD_QUERY, cashierId: kasir1Id })
+      .set(originHeader);
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.data.totalOmzet).toBe(30000);
+    expect(filtered.body.data.transactionCount).toBe(1);
+    expect(filtered.body.data.cashierBreakdown).toEqual([
+      {
+        userId: kasir1Id,
+        name: "Budi",
+        totalOmzet: 30000,
+        transactionCount: 1,
+      },
+    ]);
+
+    const csv = await owner
+      .get("/api/admin/reports/export")
+      .query(NOV_PERIOD_QUERY)
+      .set(originHeader);
+    expect(csv.status).toBe(200);
+    expect(csv.headers["content-type"]).toContain("text/csv");
+    expect(csv.headers["content-disposition"]).toContain(
+      'filename="laporan-toko.csv"',
+    );
+    expect(csv.text.split("\n")).toEqual([
+      "no_receipt,cashier,sold_at,total,amount_paid,change,items",
+      'TRX-K1,Budi,2026-11-14 15:00,30000,50000,20000,"2x Kopi Susu (15000)"',
+      'TRX-K2,Siti,2026-11-14 16:00,50000,50000,0,"2x Matcha (25000)"',
+      "",
+    ]);
   });
 });

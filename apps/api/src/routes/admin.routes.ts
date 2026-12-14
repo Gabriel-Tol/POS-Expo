@@ -3,10 +3,19 @@ import {
   listNotesSchema,
   noteIdSchema,
 } from "@starter/shared/validators/notes";
+import {
+  adminDailyReportQuerySchema,
+  adminPeriodReportQuerySchema,
+} from "@starter/shared/validators/reports";
 import { HttpError } from "../lib/http-error";
 import { requireAuth, requirePermission } from "../middleware/auth";
 import { requireTrustedOrigin } from "../middleware/origin";
 import { deleteAnyNote, listAnyNotes } from "../services/notes.service";
+import {
+  exportAnyTransactionsCsv,
+  getAnyDailyReport,
+  getAnyPeriodReport,
+} from "../services/reports.service";
 
 // Cross-account endpoints. Order matters: 401 without a session, 403 for an
 // untrusted origin, then 403 without the permission — all before a service runs.
@@ -31,5 +40,38 @@ adminRouter.delete(
     if (!(await deleteAnyNote(id)))
       throw new HttpError(404, "NOT_FOUND", "Note not found.");
     res.status(204).end();
+  },
+);
+
+adminRouter.get(
+  "/reports/daily",
+  requirePermission({ reports: ["read-any"] }),
+  async (req, res) => {
+    const query = adminDailyReportQuerySchema.parse(req.query);
+    res.json({ data: await getAnyDailyReport(query) });
+  },
+);
+
+adminRouter.get(
+  "/reports/summary",
+  requirePermission({ reports: ["read-any"] }),
+  async (req, res) => {
+    const query = adminPeriodReportQuerySchema.parse(req.query);
+    res.json({ data: await getAnyPeriodReport(query) });
+  },
+);
+
+adminRouter.get(
+  "/reports/export",
+  requirePermission({ reports: ["read-any"] }),
+  async (req, res) => {
+    const query = adminPeriodReportQuerySchema.parse(req.query);
+    const csv = await exportAnyTransactionsCsv(query);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="laporan-toko.csv"',
+    );
+    res.send(csv);
   },
 );

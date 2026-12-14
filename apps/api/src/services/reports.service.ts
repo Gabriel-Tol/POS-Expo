@@ -6,17 +6,20 @@ import type {
 import { formatTransactionsCsv, localDateKey } from "@starter/shared/csv";
 import type {
   DailyReportDto,
+  PeriodCashierRow,
   PeriodDailyRow,
   PeriodReportDto,
   TransactionDto,
   TransactionItemDto,
 } from "@starter/shared/types";
 import type {
+  AdminDailyReportQueryInput,
+  AdminPeriodReportQueryInput,
   DailyReportQueryInput,
   PeriodReportQueryInput,
 } from "@starter/shared/validators/reports";
 import { db } from "../db";
-import { transactionItems, transactions } from "../db/schema";
+import { transactionItems, transactions, user } from "../db/schema";
 import { HttpError } from "../lib/http-error";
 
 // An export builds one CSV row per transaction, so cap it before the response
@@ -25,6 +28,8 @@ export const MAX_EXPORT_ROWS = 5000;
 
 const txnFields = {
   id: transactions.id,
+  userId: transactions.userId,
+  cashierName: user.name,
   noReceipt: transactions.noReceipt,
   total: transactions.total,
   amountPaid: transactions.amountPaid,
@@ -33,20 +38,26 @@ const txnFields = {
   createdAt: transactions.createdAt,
 };
 
-export async function getDailyReport(
-  userId: string,
-  { from, to }: DailyReportQueryInput,
+function buildReportWhere(from: string, to: string, userId?: string) {
+  const bounds = [
+    gte(transactions.soldAt, new Date(from)),
+    lt(transactions.soldAt, new Date(to)),
+  ];
+  if (userId) bounds.unshift(eq(transactions.userId, userId));
+  return and(...bounds);
+}
+
+async function computeDailyReport(
+  from: string,
+  to: string,
+  userId?: string,
+  includeCashier = false,
 ): Promise<DailyReportDto> {
   const rows = await db
     .select(txnFields)
     .from(transactions)
-    .where(
-      and(
-        eq(transactions.userId, userId),
-        gte(transactions.soldAt, new Date(from)),
-        lt(transactions.soldAt, new Date(to)),
-      ),
-    )
+    .leftJoin(user, eq(transactions.userId, user.id))
+    .where(buildReportWhere(from, to, userId))
     .orderBy(desc(transactions.soldAt), desc(transactions.id));
 
   if (rows.length === 0) {
@@ -94,6 +105,7 @@ export async function getDailyReport(
   const dtos: TransactionDto[] = rows.map((row) => ({
     id: row.id,
     noReceipt: row.noReceipt,
+    ...(includeCashier ? { cashierName: row.cashierName ?? "Kasir" } : {}),
     total: row.total,
     amountPaid: row.amountPaid,
     change: row.change,
@@ -116,6 +128,21 @@ export async function getDailyReport(
   };
 }
 
+export async function getDailyReport(
+  userId: string,
+  { from, to }: DailyReportQueryInput,
+): Promise<DailyReportDto> {
+  return computeDailyReport(from, to, userId, false);
+}
+
+export async function getAnyDailyReport({
+  from,
+  to,
+  cashierId,
+}: AdminDailyReportQueryInput): Promise<DailyReportDto> {
+  return computeDailyReport(from, to, cashierId, true);
+}
+
 // Plain code-unit order: localeCompare varies with the host locale.
 function compareName(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -129,21 +156,16 @@ type PeriodItemRow = {
 };
 
 async function loadPeriodRows(
-  userId: string,
   from: string,
   to: string,
+  userId?: string,
   limit?: number,
 ) {
   const base = db
     .select(txnFields)
     .from(transactions)
-    .where(
-      and(
-        eq(transactions.userId, userId),
-        gte(transactions.soldAt, new Date(from)),
-        lt(transactions.soldAt, new Date(to)),
-      ),
-    )
+    .leftJoin(user, eq(transactions.userId, user.id))
+    .where(buildReportWhere(from, to, userId))
     .orderBy(asc(transactions.soldAt), asc(transactions.id));
 
   // One extra row is enough to detect that the cap was exceeded; bail
@@ -172,14 +194,15 @@ async function loadPeriodRows(
   return { rows, itemRows };
 }
 
-export async function getPeriodReport(
-  userId: string,
+async function computePeriodReport(
   input: PeriodReportQueryInput,
+  userId?: string,
+  includeCashierBreakdown = false,
 ): Promise<PeriodReportDto> {
   const { rows, itemRows } = await loadPeriodRows(
-    userId,
     input.from,
     input.to,
+    userId,
   );
   if (rows.length === 0) {
     return {
@@ -188,10 +211,12 @@ export async function getPeriodReport(
       averageTicket: 0,
       topProducts: [],
       dailyBreakdown: [],
+      ...(includeCashierBreakdown ? { cashierBreakdown: [] } : {}),
     };
   }
 
   const daily = new Map<string, PeriodDailyRow>();
+  const cashiers = new Map<string, PeriodCashierRow>();
   for (const row of rows) {
     const date = localDateKey(row.soldAt, input.utcOffsetMinutes);
     const bucket = daily.get(date) ?? {
@@ -202,6 +227,18 @@ export async function getPeriodReport(
     bucket.totalOmzet += row.total;
     bucket.transactionCount += 1;
     daily.set(date, bucket);
+
+    if (includeCashierBreakdown) {
+      const cashier = cashiers.get(row.userId) ?? {
+        userId: row.userId,
+        name: row.cashierName ?? "Kasir",
+        totalOmzet: 0,
+        transactionCount: 0,
+      };
+      cashier.totalOmzet += row.total;
+      cashier.transactionCount += 1;
+      cashiers.set(row.userId, cashier);
+    }
   }
 
   const products = new Map<string, { qty: number; revenue: number }>();
@@ -229,18 +266,42 @@ export async function getPeriodReport(
     dailyBreakdown: [...daily.values()].sort((a, b) =>
       compareName(b.date, a.date),
     ),
+    ...(includeCashierBreakdown
+      ? {
+          cashierBreakdown: [...cashiers.values()].sort(
+            (a, b) =>
+              b.totalOmzet - a.totalOmzet ||
+              b.transactionCount - a.transactionCount ||
+              compareName(a.name, b.name),
+          ),
+        }
+      : {}),
   };
 }
 
-export async function exportTransactionsCsv(
+export async function getPeriodReport(
   userId: string,
   input: PeriodReportQueryInput,
+): Promise<PeriodReportDto> {
+  return computePeriodReport(input, userId, false);
+}
+
+export async function getAnyPeriodReport(
+  input: AdminPeriodReportQueryInput,
+): Promise<PeriodReportDto> {
+  return computePeriodReport(input, input.cashierId, true);
+}
+
+async function computeExportCsv(
+  input: PeriodReportQueryInput,
+  userId?: string,
+  includeCashier = false,
   maxRows = MAX_EXPORT_ROWS,
 ): Promise<string> {
   const { rows, itemRows } = await loadPeriodRows(
-    userId,
     input.from,
     input.to,
+    userId,
     maxRows,
   );
   if (rows.length > maxRows) {
@@ -264,6 +325,7 @@ export async function exportTransactionsCsv(
 
   const csvRows: CsvTransactionRow[] = rows.map((row) => ({
     noReceipt: row.noReceipt,
+    ...(includeCashier ? { cashierName: row.cashierName ?? "Kasir" } : {}),
     soldAt: row.soldAt.toISOString(),
     total: row.total,
     amountPaid: row.amountPaid,
@@ -271,5 +333,25 @@ export async function exportTransactionsCsv(
     items: itemsByTxn.get(row.id) ?? [],
   }));
 
-  return formatTransactionsCsv(csvRows, input.utcOffsetMinutes);
+  return formatTransactionsCsv(
+    csvRows,
+    input.utcOffsetMinutes,
+    true,
+    includeCashier,
+  );
+}
+
+export async function exportTransactionsCsv(
+  userId: string,
+  input: PeriodReportQueryInput,
+  maxRows = MAX_EXPORT_ROWS,
+): Promise<string> {
+  return computeExportCsv(input, userId, false, maxRows);
+}
+
+export async function exportAnyTransactionsCsv(
+  input: AdminPeriodReportQueryInput,
+  maxRows = MAX_EXPORT_ROWS,
+): Promise<string> {
+  return computeExportCsv(input, input.cashierId, true, maxRows);
 }
