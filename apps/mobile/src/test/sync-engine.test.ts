@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import type { SyncTransactionsResult } from "@starter/shared/types";
+import type {
+  ProductDto,
+  SyncProductsResult,
+  SyncTransactionsResult,
+} from "@starter/shared/types";
+import type { SyncProductItemInput } from "@starter/shared/validators/products";
 import type { SyncTransactionInput } from "@starter/shared/validators/transactions";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -19,6 +24,19 @@ const mockPushBatch =
       signal?: AbortSignal,
     ) => Promise<SyncTransactionsResult>
   >();
+const mockListPendingProducts =
+  jest.fn<(limit?: number) => Promise<SyncProductItemInput[]>>();
+const mockMarkProductsSynced = jest.fn<(ids: string[]) => Promise<void>>();
+const mockApplyServerCatalog = jest.fn<(items: ProductDto[]) => Promise<void>>();
+const mockPushProductsBatch =
+  jest.fn<
+    (
+      products: SyncProductItemInput[],
+      signal?: AbortSignal,
+    ) => Promise<SyncProductsResult>
+  >();
+const mockFetchServerCatalog =
+  jest.fn<(signal?: AbortSignal) => Promise<ProductDto[]>>();
 
 jest.mock("@/lib/auth-client", () => ({
   authClient: { getCookie: jest.fn(async () => null) },
@@ -32,6 +50,16 @@ jest.mock("@/features/sync/store", () => ({
 jest.mock("@/features/sync/api", () => ({
   pushTransactionsBatch: (txns: SyncTransactionInput[], signal?: AbortSignal) =>
     mockPushBatch(txns, signal),
+}));
+jest.mock("@/features/products/store", () => ({
+  listPendingProducts: (limit?: number) => mockListPendingProducts(limit),
+  markProductsSynced: (ids: string[]) => mockMarkProductsSynced(ids),
+  applyServerCatalog: (items: ProductDto[]) => mockApplyServerCatalog(items),
+}));
+jest.mock("@/features/products/api", () => ({
+  pushProductsBatch: (products: SyncProductItemInput[], signal?: AbortSignal) =>
+    mockPushProductsBatch(products, signal),
+  fetchServerCatalog: (signal?: AbortSignal) => mockFetchServerCatalog(signal),
 }));
 
 function makeInput(n: number): SyncTransactionInput {
@@ -57,7 +85,13 @@ function makeInput(n: number): SyncTransactionInput {
 describe("runSync", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.restoreAllMocks();
+    mockListPendingProducts.mockReset();
+    mockFetchServerCatalog.mockReset();
+    mockPushProductsBatch.mockReset();
+    mockMarkProductsSynced.mockReset();
+    mockApplyServerCatalog.mockReset();
+    mockListPendingProducts.mockResolvedValue([]);
+    mockFetchServerCatalog.mockResolvedValue([]);
     setSyncUser(null);
   });
 
@@ -68,6 +102,7 @@ describe("runSync", () => {
       .mockResolvedValueOnce(firstBatch)
       .mockResolvedValueOnce(secondBatch)
       .mockResolvedValueOnce([]);
+    mockFetchServerCatalog.mockResolvedValueOnce([]);
 
     mockPushBatch
       .mockResolvedValueOnce({
@@ -85,7 +120,8 @@ describe("runSync", () => {
     expect(res).toEqual({ synced: 30, stoppedReason: "idle" });
     expect(mockPushBatch).toHaveBeenCalledTimes(2);
     expect(mockMarkSynced).toHaveBeenCalledTimes(2);
-    expect(onBatchSynced).toHaveBeenCalledTimes(2);
+    // onBatchSynced called for: 2 transaction batches + 1 catalog pull
+    expect(onBatchSynced).toHaveBeenCalledTimes(3);
     expect(getSyncState()).toMatchObject({
       isSyncing: false,
       lastError: null,
@@ -244,5 +280,72 @@ describe("runSync", () => {
     expect(resA).toEqual({ synced: 0, stoppedReason: "auth" });
     expect(mockMarkSynced).toHaveBeenCalledTimes(1);
     expect(mockMarkSynced).toHaveBeenCalledWith([txnB.id]);
+  });
+
+  it("pushes pending products and pulls catalog when canManageProducts is true", async () => {
+    const pendingProduct: SyncProductItemInput = {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      name: "Kopi Susu",
+      price: 15000,
+      stock: 10,
+      deletedAt: null,
+      updatedAt: "2026-12-14T10:00:00.000Z",
+    };
+    const serverCatalog: ProductDto[] = [
+      {
+        ...pendingProduct,
+        createdAt: "2026-12-14T10:00:00.000Z",
+      },
+    ];
+    mockListPending.mockResolvedValueOnce([]);
+    mockListPendingProducts
+      .mockResolvedValueOnce([pendingProduct])
+      .mockResolvedValueOnce([]);
+    mockPushProductsBatch.mockResolvedValueOnce({
+      accepted: [pendingProduct.id],
+    });
+    mockFetchServerCatalog.mockResolvedValueOnce(serverCatalog);
+    mockMarkProductsSynced.mockResolvedValueOnce(undefined);
+    mockApplyServerCatalog.mockResolvedValueOnce(undefined);
+
+    const onBatchSynced = jest.fn();
+    const res = await runSync("admin-1", {
+      canManageProducts: true,
+      onBatchSynced,
+    });
+    expect(res).toEqual({ synced: 0, stoppedReason: "idle" }); // synced only counts txns
+    expect(mockPushProductsBatch).toHaveBeenCalledWith(
+      [pendingProduct],
+      expect.any(Object),
+    );
+    expect(mockMarkProductsSynced).toHaveBeenCalledWith([pendingProduct.id]);
+    expect(mockFetchServerCatalog).toHaveBeenCalledTimes(1);
+    expect(mockApplyServerCatalog).toHaveBeenCalledWith(serverCatalog);
+    // onBatchSynced called for: product batch + catalog pull
+    expect(onBatchSynced).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips product push for non-admin cashiers and still pulls shared catalog", async () => {
+    const serverCatalog: ProductDto[] = [
+      {
+        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        name: "Roti Bakar",
+        price: 12000,
+        stock: 5,
+        deletedAt: null,
+        createdAt: "2026-12-14T09:00:00.000Z",
+        updatedAt: "2026-12-14T09:00:00.000Z",
+      },
+    ];
+    mockListPending.mockResolvedValueOnce([]);
+    mockFetchServerCatalog.mockResolvedValueOnce(serverCatalog);
+
+    const res = await runSync("kasir-1", { canManageProducts: false });
+
+    expect(res).toEqual({ synced: 0, stoppedReason: "idle" });
+    expect(mockListPendingProducts).not.toHaveBeenCalled();
+    expect(mockPushProductsBatch).not.toHaveBeenCalled();
+    expect(mockFetchServerCatalog).toHaveBeenCalledTimes(1);
+    expect(mockApplyServerCatalog).toHaveBeenCalledWith(serverCatalog);
   });
 });

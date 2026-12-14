@@ -1,6 +1,15 @@
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { pushTransactionsBatch } from "./api";
-import { listPendingTransactions, markTransactionsSynced } from "./store";
+import {
+  listPendingTransactions,
+  markTransactionsSynced,
+} from "./store";
+import {
+  applyServerCatalog,
+  listPendingProducts,
+  markProductsSynced,
+} from "@/features/products/store";
+import { fetchServerCatalog, pushProductsBatch } from "@/features/products/api";
 
 export type SyncStoppedReason =
   | "idle"
@@ -83,6 +92,7 @@ export async function runSync(
   options?: {
     force?: boolean;
     rerunIfActive?: boolean;
+    canManageProducts?: boolean;
     onBatchSynced?: () => void;
   },
 ): Promise<SyncRunResult> {
@@ -111,6 +121,8 @@ export async function runSync(
     autoRetryPausedReason = null;
   }
 
+  const canManageProducts = options?.canManageProducts ?? false;
+
   const runGen = generation;
   const controller = new AbortController();
   inFlightUserId = userId;
@@ -120,6 +132,7 @@ export async function runSync(
     setState({ isSyncing: true, lastError: null });
     let synced = 0;
     try {
+      // Step 1: Push pending transactions
       while (true) {
         if (runGen !== generation) {
           return { synced, stoppedReason: "auth" };
@@ -133,10 +146,7 @@ export async function runSync(
             rerunRequested = false;
             continue;
           }
-          retryAttempt = 0;
-          autoRetryPausedReason = null;
-          setState({ isSyncing: false, lastError: null, nextRetryAt: null });
-          return { synced, stoppedReason: "idle" };
+          break; // move to product sync
         }
 
         const res = await pushTransactionsBatch(batch, controller.signal);
@@ -171,6 +181,64 @@ export async function runSync(
           return { synced, stoppedReason: "unacknowledged" };
         }
       }
+
+      // Step 2: Push pending products (admin only)
+      if (canManageProducts) {
+        while (true) {
+          if (runGen !== generation) {
+            return { synced, stoppedReason: "auth" };
+          }
+          const productBatch = await listPendingProducts(BATCH_SIZE);
+          if (runGen !== generation) {
+            return { synced, stoppedReason: "auth" };
+          }
+          if (productBatch.length === 0) break;
+
+          const prodRes = await pushProductsBatch(productBatch, controller.signal);
+          if (runGen !== generation) {
+            return { synced, stoppedReason: "auth" };
+          }
+
+          const acknowledgedProd = Array.from(
+            new Set(
+              prodRes.accepted.filter((id) =>
+                productBatch.some((p) => p.id === id),
+              ),
+            ),
+          );
+
+          if (acknowledgedProd.length > 0) {
+            await markProductsSynced(acknowledgedProd);
+            if (runGen === generation) options?.onBatchSynced?.();
+          }
+
+          if (acknowledgedProd.length < productBatch.length) {
+            autoRetryPausedReason = "unacknowledged";
+            setState({
+              isSyncing: false,
+              lastError: "Sebagian produk belum dapat disinkronkan.",
+              nextRetryAt: null,
+            });
+            return { synced, stoppedReason: "unacknowledged" };
+          }
+        }
+      }
+
+      // Step 3: Pull server catalog
+      if (runGen !== generation) {
+        return { synced, stoppedReason: "auth" };
+      }
+      const serverCatalog = await fetchServerCatalog(controller.signal);
+      if (runGen !== generation) {
+        return { synced, stoppedReason: "auth" };
+      }
+      await applyServerCatalog(serverCatalog);
+      if (runGen === generation) options?.onBatchSynced?.();
+
+      retryAttempt = 0;
+      autoRetryPausedReason = null;
+      setState({ isSyncing: false, lastError: null, nextRetryAt: null });
+      return { synced, stoppedReason: "idle" };
     } catch (error) {
       if (runGen !== generation) {
         return { synced, stoppedReason: "auth" };
@@ -225,7 +293,7 @@ export async function runSync(
 
 export async function triggerSync(
   userId: string,
-  options?: { force?: boolean; onBatchSynced?: () => void },
+  options?: { force?: boolean; onBatchSynced?: () => void; canManageProducts?: boolean },
 ): Promise<void> {
   await runSync(userId, options);
 }

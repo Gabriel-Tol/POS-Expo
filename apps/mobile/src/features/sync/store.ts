@@ -2,6 +2,7 @@ import type {
   SyncTransactionInput,
   SyncTransactionItemInput,
 } from "@starter/shared/validators/transactions";
+import { countPendingProducts } from "@/features/products/store";
 import { getDb } from "@/lib/db";
 
 type PendingTxnRow = {
@@ -96,3 +97,5 @@ export async function markTransactionsSynced(ids: string[]): Promise<void> {
     ...ids,
   );
 }
+
+export { countPendingProducts };

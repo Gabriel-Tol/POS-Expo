@@ -3,7 +3,7 @@ import * as SQLite from "expo-sqlite";
 // The cashier works offline first: SQLite is the source of truth for products,
 // transactions, and stock. Transactions sync to PostgreSQL in the background.
 const DATABASE_NAME = "app.db";
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -57,6 +57,16 @@ export async function migrateDb(db: SQLite.SQLiteDatabase): Promise<void> {
         ALTER TABLE transactions ADD COLUMN user_id TEXT;
         CREATE INDEX IF NOT EXISTS idx_transactions_sync_status ON transactions (sync_status);
         PRAGMA user_version = 2;
+      `);
+      version = 2;
+    }
+
+    if (version < 3) {
+      await txn.execAsync(`
+        ALTER TABLE products ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'pending';
+        ALTER TABLE products ADD COLUMN deleted_at TEXT;
+        CREATE INDEX IF NOT EXISTS idx_products_sync_status ON products (sync_status);
+        PRAGMA user_version = 3;
       `);
     }
   });
