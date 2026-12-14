@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../app";
+import { exportTransactionsCsv } from "../services/reports.service";
 import { agent, originHeader, signUp } from "./helpers";
 
 const app = createApp();
@@ -179,5 +180,259 @@ describe("Reports API", () => {
     expect(resB.body.data.totalOmzet).toBe(15000);
     expect(resB.body.data.transactionCount).toBe(1);
     expect(resB.body.data.transactions[0].id).toBe(txnB.id);
+  });
+});
+
+const PERIOD_QUERY = {
+  from: "2026-12-01T00:00:00.000Z",
+  to: "2026-12-31T00:00:00.000Z",
+  utcOffsetMinutes: 420,
+};
+
+async function userIdOf(client: ReturnType<typeof agent>): Promise<string> {
+  const session = await client.get("/api/auth/get-session").set(originHeader);
+  return session.body.user.id;
+}
+
+describe("Period report API", () => {
+  it("requires an authenticated session for summary and export", async () => {
+    const client = agent(app);
+    for (const path of ["/api/reports/summary", "/api/reports/export"]) {
+      const response = await client.get(path).query(PERIOD_QUERY).set(originHeader);
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe("UNAUTHORIZED");
+      expect(response.headers["cache-control"]).toContain("no-store");
+    }
+  });
+
+  it("rejects ranges over 93 days, out-of-range offsets, and unknown keys", async () => {
+    const client = agent(app);
+    await signUp(client);
+
+    for (const query of [
+      { from: "2026-01-01T00:00:00.000Z", to: "2026-06-01T00:00:00.000Z" },
+      { ...PERIOD_QUERY, from: PERIOD_QUERY.to, to: PERIOD_QUERY.from },
+      { ...PERIOD_QUERY, utcOffsetMinutes: 900 },
+      { ...PERIOD_QUERY, mode: "month" },
+    ]) {
+      const response = await client
+        .get("/api/reports/summary")
+        .query(query)
+        .set(originHeader);
+      expect(response.status).toBe(422);
+      expect(response.body.error.code).toBe("VALIDATION_ERROR");
+    }
+  });
+
+  it("returns an empty summary and a header-only CSV for an empty window", async () => {
+    const client = agent(app);
+    await signUp(client);
+
+    const summary = await client
+      .get("/api/reports/summary")
+      .query(PERIOD_QUERY)
+      .set(originHeader);
+    expect(summary.status).toBe(200);
+    expect(summary.body.data).toEqual({
+      totalOmzet: 0,
+      transactionCount: 0,
+      averageTicket: 0,
+      topProducts: [],
+      dailyBreakdown: [],
+    });
+
+    const csv = await client
+      .get("/api/reports/export")
+      .query(PERIOD_QUERY)
+      .set(originHeader);
+    expect(csv.status).toBe(200);
+    expect(csv.text).toBe(
+      "no_receipt,sold_at,total,amount_paid,change,items\n",
+    );
+  });
+
+  it("aggregates only the authenticated user's transactions by local date", async () => {
+    const userA = agent(app);
+    const userB = agent(app);
+    await signUp(userA, "User A");
+    await signUp(userB, "User B");
+
+    // 18:00Z is 01:00 WIB the next day, so it must land on 2026-12-14.
+    await userA
+      .post("/api/transactions/sync")
+      .set(originHeader)
+      .send({
+        transactions: [
+          makeTxn({
+            noReceipt: "TRX-A1",
+            soldAt: "2026-12-13T18:00:00.000Z",
+            total: 24000,
+            amountPaid: 50000,
+            change: 26000,
+            items: [
+              { productId: null, productName: "Kopi Susu", price: 12000, qty: 2 },
+            ],
+          }),
+          makeTxn({
+            noReceipt: "=SUM(A1)",
+            soldAt: "2026-12-10T03:00:00.000Z",
+            total: 40000,
+            amountPaid: 50000,
+            change: 10000,
+            items: [
+              { productId: null, productName: "Teh Manis", price: 5000, qty: 4 },
+              { productId: null, productName: "Roti Bakar", price: 10000, qty: 2 },
+            ],
+          }),
+        ],
+      })
+      .expect(200);
+
+    await userB
+      .post("/api/transactions/sync")
+      .set(originHeader)
+      .send({
+        transactions: [
+          makeTxn({
+            noReceipt: "TRX-B1",
+            soldAt: "2026-12-12T00:00:00.000Z",
+            total: 15000,
+            amountPaid: 20000,
+            change: 5000,
+            items: [
+              { productId: null, productName: "Matcha", price: 15000, qty: 1 },
+            ],
+          }),
+        ],
+      })
+      .expect(200);
+
+    const summary = await userA
+      .get("/api/reports/summary")
+      .query(PERIOD_QUERY)
+      .set(originHeader);
+    expect(summary.status).toBe(200);
+    expect(summary.body.data.totalOmzet).toBe(64000);
+    expect(summary.body.data.transactionCount).toBe(2);
+    expect(summary.body.data.averageTicket).toBe(32000);
+    expect(summary.body.data.dailyBreakdown).toEqual([
+      { date: "2026-12-14", totalOmzet: 24000, transactionCount: 1 },
+      { date: "2026-12-10", totalOmzet: 40000, transactionCount: 1 },
+    ]);
+    expect(summary.body.data.topProducts).toEqual([
+      { name: "Teh Manis", qty: 4, revenue: 20000 },
+      { name: "Kopi Susu", qty: 2, revenue: 24000 },
+      { name: "Roti Bakar", qty: 2, revenue: 20000 },
+    ]);
+
+    const otherSummary = await userB
+      .get("/api/reports/summary")
+      .query(PERIOD_QUERY)
+      .set(originHeader);
+    expect(otherSummary.body.data.totalOmzet).toBe(15000);
+    expect(otherSummary.body.data.transactionCount).toBe(1);
+    expect(otherSummary.body.data.topProducts.map((p: { name: string }) => p.name)).toEqual([
+      "Matcha",
+    ]);
+
+    const csv = await userA
+      .get("/api/reports/export")
+      .query(PERIOD_QUERY)
+      .set(originHeader);
+    expect(csv.status).toBe(200);
+    expect(csv.headers["content-type"]).toContain("text/csv");
+    expect(csv.headers["content-disposition"]).toContain(
+      'filename="laporan-kasir.csv"',
+    );
+    expect(csv.text.split("\n")).toEqual([
+      "no_receipt,sold_at,total,amount_paid,change,items",
+      "'=SUM(A1),2026-12-10 10:00,40000,50000,10000,\"2x Roti Bakar (10000); 4x Teh Manis (5000)\"",
+      "TRX-A1,2026-12-14 01:00,24000,50000,26000,\"2x Kopi Susu (12000)\"",
+      "",
+    ]);
+
+    const otherCsv = await userB
+      .get("/api/reports/export")
+      .query(PERIOD_QUERY)
+      .set(originHeader);
+    expect(otherCsv.text).not.toContain("TRX-A1");
+    expect(otherCsv.text).toContain("TRX-B1");
+  });
+
+  it("caps topProducts at 10 entries", async () => {
+    const client = agent(app);
+    await signUp(client);
+
+    const item = (n: number, qty: number) => ({
+      productId: null,
+      productName: `Produk ${String(n).padStart(2, "0")}`,
+      price: 1000,
+      qty,
+    });
+    const first = Array.from({ length: 10 }, (_, i) => item(i + 1, 11 - (i + 1)));
+    const totalFirst = first.reduce((sum, i) => sum + i.price * i.qty, 0);
+
+    await client
+      .post("/api/transactions/sync")
+      .set(originHeader)
+      .send({
+        transactions: [
+          makeTxn({
+            noReceipt: "TRX-M1",
+            soldAt: "2026-12-05T00:00:00.000Z",
+            total: totalFirst,
+            amountPaid: totalFirst,
+            change: 0,
+            items: first,
+          }),
+          makeTxn({
+            noReceipt: "TRX-M2",
+            soldAt: "2026-12-06T00:00:00.000Z",
+            total: 1000,
+            amountPaid: 1000,
+            change: 0,
+            items: [item(11, 1)],
+          }),
+        ],
+      })
+      .expect(200);
+
+    const summary = await client
+      .get("/api/reports/summary")
+      .query(PERIOD_QUERY)
+      .set(originHeader);
+    expect(summary.body.data.topProducts).toHaveLength(10);
+    expect(summary.body.data.topProducts[0]).toEqual({
+      name: "Produk 01",
+      qty: 10,
+      revenue: 10000,
+    });
+    expect(
+      summary.body.data.topProducts.some(
+        (p: { name: string }) => p.name === "Produk 11",
+      ),
+    ).toBe(false);
+  });
+
+  it("refuses to export more rows than the cap allows", async () => {
+    const client = agent(app);
+    await signUp(client);
+    await client
+      .post("/api/transactions/sync")
+      .set(originHeader)
+      .send({
+        transactions: [
+          makeTxn({
+            noReceipt: "TRX-CAP",
+            soldAt: "2026-12-05T00:00:00.000Z",
+          }),
+        ],
+      })
+      .expect(200);
+
+    const userId = await userIdOf(client);
+    await expect(
+      exportTransactionsCsv(userId, PERIOD_QUERY, 0),
+    ).rejects.toMatchObject({ status: 422, code: "EXPORT_TOO_LARGE" });
   });
 });
