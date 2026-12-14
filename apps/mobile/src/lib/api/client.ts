@@ -24,6 +24,7 @@ type ApiRequest = {
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
   signal?: AbortSignal;
+  accept?: string;
 };
 
 // The origin the API's requireTrustedOrigin checks: the same value the Better
@@ -35,23 +36,28 @@ function appOrigin() {
 // Calls the Express API as the signed-in user. The session cookie lives in
 // SecureStore, so it is sent explicitly; credentials: "omit" keeps the native
 // cookie jar from adding a second, stale copy.
-export async function apiFetch<T>(
+async function sendApiRequest(
   path: string,
-  { method = "GET", query, body, signal }: ApiRequest = {},
-): Promise<T> {
+  {
+    method = "GET",
+    query,
+    body,
+    signal,
+    accept = "application/json",
+  }: ApiRequest = {},
+): Promise<Response> {
   const url = new URL(path, API_URL);
   for (const [key, value] of Object.entries(query ?? {}))
     if (value !== undefined) url.searchParams.set(key, String(value));
 
   const cookie = await authClient.getCookie();
-  let response: Response;
   try {
-    response = await fetch(url.toString(), {
+    return await fetch(url.toString(), {
       method,
       signal,
       credentials: "omit",
       headers: {
-        accept: "application/json",
+        accept,
         "expo-origin": appOrigin(),
         ...(cookie ? { cookie } : {}),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
@@ -66,20 +72,40 @@ export async function apiFetch<T>(
       "We couldn't reach the server. Check your connection and try again.",
     );
   }
+}
 
-  if (response.status === 204) return undefined as T;
+async function toApiError(response: Response): Promise<ApiError> {
   const payload = (await response.json().catch(() => null)) as
-    (T & Partial<ApiErrorBody>) | null;
-  if (!response.ok) {
-    const error = payload?.error;
-    throw new ApiError(
-      response.status,
-      error?.code ?? "HTTP_ERROR",
-      error?.message ?? `Request failed with status ${response.status}.`,
-      error?.details,
-    );
-  }
-  return payload as T;
+    | Partial<ApiErrorBody>
+    | null;
+  const error = payload?.error;
+  return new ApiError(
+    response.status,
+    error?.code ?? "HTTP_ERROR",
+    error?.message ?? `Request failed with status ${response.status}.`,
+    error?.details,
+  );
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: ApiRequest = {},
+): Promise<T> {
+  const response = await sendApiRequest(path, options);
+  if (response.status === 204) return undefined as T;
+  if (!response.ok) throw await toApiError(response);
+  return (await response.json().catch(() => null)) as T;
+}
+
+// Raw body for endpoints that answer with something other than JSON,
+// such as `text/csv`.
+export async function apiFetchText(
+  path: string,
+  options: ApiRequest = {},
+): Promise<string> {
+  const response = await sendApiRequest(path, options);
+  if (!response.ok) throw await toApiError(response);
+  return response.text();
 }
 
 // Readable text for an error, including the first field-level detail.

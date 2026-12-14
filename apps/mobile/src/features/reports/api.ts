@@ -1,5 +1,9 @@
-import type { DailyReportDto, DataResponse } from "@starter/shared/types";
-import { apiFetch } from "@/lib/api/client";
+import type {
+  DailyReportDto,
+  DataResponse,
+  PeriodReportDto,
+} from "@starter/shared/types";
+import { apiFetch, apiFetchText } from "@/lib/api/client";
 
 export async function fetchDailyReport(
   from: string,
@@ -14,4 +18,32 @@ export async function fetchDailyReport(
     },
   );
   return data;
+}
+
+export async function fetchPeriodReport(
+  from: string,
+  to: string,
+  utcOffsetMinutes: number,
+  signal?: AbortSignal,
+): Promise<PeriodReportDto> {
+  const { data } = await apiFetch<DataResponse<PeriodReportDto>>(
+    "/api/reports/summary",
+    {
+      query: { from, to, utcOffsetMinutes },
+      signal,
+    },
+  );
+  return data;
+}
+
+export async function fetchPeriodCsv(
+  from: string,
+  to: string,
+  utcOffsetMinutes: number,
+  signal?: AbortSignal,
+): Promise<string> {
+  return apiFetchText("/api/reports/export", {
+    query: { from, to, utcOffsetMinutes },
+    signal,
+  });
 }

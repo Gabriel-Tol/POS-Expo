@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { getDailyReport } from "@/features/reports/store";
+import { getDailyReport, getPeriodTransactions } from "@/features/reports/store";
 
 const mockGetAllAsync = jest.fn<(...args: unknown[]) => Promise<unknown[]>>();
 
@@ -34,6 +34,43 @@ describe("getDailyReport", () => {
     const [itemSql, , , itemUser] = mockGetAllAsync.mock.calls[1];
     expect(String(txnSql)).toContain("(user_id = ? OR user_id IS NULL)");
     expect(txnUser).toBe("user-b");
+    expect(String(itemSql)).toContain("(t.user_id = ? OR t.user_id IS NULL)");
+    expect(itemUser).toBe("user-b");
+  });
+});
+
+describe("getPeriodTransactions", () => {
+  it("returns no rows without querying SQLite when userId is absent", async () => {
+    mockGetAllAsync.mockClear();
+    const result = await getPeriodTransactions(
+      "2026-12-01T00:00:00.000Z",
+      "2026-12-15T00:00:00.000Z",
+      null,
+    );
+    expect(mockGetAllAsync).not.toHaveBeenCalled();
+    expect(result).toEqual({ rows: [], itemRows: [] });
+  });
+
+  it("scopes both queries to the active user (plus legacy NULL rows)", async () => {
+    mockGetAllAsync.mockClear();
+    mockGetAllAsync.mockResolvedValue([]);
+
+    await getPeriodTransactions(
+      "2026-12-01T00:00:00.000Z",
+      "2026-12-15T00:00:00.000Z",
+      "user-b",
+    );
+
+    expect(mockGetAllAsync).toHaveBeenCalledTimes(2);
+    const [txnSql, from, to, txnUser] = mockGetAllAsync.mock.calls[0];
+    const [itemSql, , , itemUser] = mockGetAllAsync.mock.calls[1];
+    expect(String(txnSql)).toContain("sold_at >= ? AND sold_at < ?");
+    expect(String(txnSql)).toContain("(user_id = ? OR user_id IS NULL)");
+    expect([from, to, txnUser]).toEqual([
+      "2026-12-01T00:00:00.000Z",
+      "2026-12-15T00:00:00.000Z",
+      "user-b",
+    ]);
     expect(String(itemSql)).toContain("(t.user_id = ? OR t.user_id IS NULL)");
     expect(itemUser).toBe("user-b");
   });
