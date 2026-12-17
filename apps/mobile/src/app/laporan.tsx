@@ -11,7 +11,10 @@ import {
   useDailyReport,
   usePeriodReport,
 } from "@/features/reports/hooks";
-import { exportAdminPeriodReport, exportPeriodReport } from "@/features/reports/queries";
+import {
+  exportAdminPeriodReport,
+  exportPeriodReport,
+} from "@/features/reports/queries";
 import {
   dayKey,
   periodWindow,
@@ -167,7 +170,8 @@ function DailyView() {
                 aria-label="Hari sebelumnya"
                 onPress={() =>
                   setDay(
-                    (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1),
+                    (d) =>
+                      new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1),
                   )
                 }
               >
@@ -186,7 +190,8 @@ function DailyView() {
                 disabled={isToday}
                 onPress={() =>
                   setDay(
-                    (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1),
+                    (d) =>
+                      new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1),
                   )
                 }
               >
@@ -408,9 +413,11 @@ function PeriodView({
             loading={report.isPending}
             error={report.error}
             onRetry={() => void report.refetch()}
-            empty={isAdminScope
-              ? "Belum ada transaksi dari kasir manapun pada periode ini."
-              : "Belum ada transaksi pada periode ini."}
+            empty={
+              isAdminScope
+                ? "Belum ada transaksi dari kasir manapun pada periode ini."
+                : "Belum ada transaksi pada periode ini."
+            }
           />
         )}
       </View>
@@ -455,7 +462,10 @@ function Summary({
       <Text className="text-sm text-muted-foreground">
         {loading ? "Menghitung…" : "Total omzet"}
       </Text>
-      <Text className="text-3xl font-semibold text-primary" testID="report-total">
+      <Text
+        className="text-3xl font-semibold text-primary"
+        testID="report-total"
+      >
         {formatRupiah(report?.totalOmzet ?? 0)}
       </Text>
       <Text className="text-sm text-muted-foreground" testID="report-count">
@@ -477,7 +487,10 @@ function PeriodSummary({
       <Text className="text-sm text-muted-foreground">
         {loading ? "Menghitung…" : "Total omzet"}
       </Text>
-      <Text className="text-3xl font-semibold text-primary" testID="period-total">
+      <Text
+        className="text-3xl font-semibold text-primary"
+        testID="period-total"
+      >
         {formatRupiah(report?.totalOmzet ?? 0)}
       </Text>
       <Text className="text-sm text-muted-foreground" testID="period-meta">

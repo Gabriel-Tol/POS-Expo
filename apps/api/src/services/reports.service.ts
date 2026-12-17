@@ -199,11 +199,7 @@ async function computePeriodReport(
   userId?: string,
   includeCashierBreakdown = false,
 ): Promise<PeriodReportDto> {
-  const { rows, itemRows } = await loadPeriodRows(
-    input.from,
-    input.to,
-    userId,
-  );
+  const { rows, itemRows } = await loadPeriodRows(input.from, input.to, userId);
   if (rows.length === 0) {
     return {
       totalOmzet: 0,

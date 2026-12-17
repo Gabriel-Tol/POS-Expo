@@ -1,4 +1,7 @@
-import type { DataResponse, SyncTransactionsResult } from "@starter/shared/types";
+import type {
+  DataResponse,
+  SyncTransactionsResult,
+} from "@starter/shared/types";
 import type { SyncTransactionInput } from "@starter/shared/validators/transactions";
 import { apiFetch } from "@/lib/api/client";
 

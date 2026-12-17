@@ -39,15 +39,18 @@ Saat ini layar Laporan hanya membaca SQLite perangkat. Akibatnya: penjualan dari
 ## Rancangan
 
 ### Kontrak (`packages/shared`)
+
 - `validators/reports.ts`: `dailyReportQuerySchema` = `{ from: z.iso.datetime(), to: z.iso.datetime() }` `.strict()` + `superRefine` (`from < to`, selisih ≤ 24 jam). Subpath export `./validators/reports`.
 - `types/api.ts`: `DailyReportDto` (pola sama dengan `DailyReport` lokal: `totalOmzet`, `transactionCount`, `topProducts[]`, `transactions[]` dengan `items[]`, semua angka integer, tanggal string ISO).
 
 ### API (`apps/api`)
+
 - `services/reports.service.ts`: `getDailyReport(userId, { from, to })` — 2 query Drizzle (`transactions` where `user_id` + rentang, `transaction_items` where `transaction_id in …`), bangun `DailyReportDto` (urut `sold_at` desc, `hasMore` tidak perlu).
 - `routes/reports.routes.ts`: `GET /` → `requireAuth`, `requireTrustedOrigin`, parse query, `res.json({ data })`. Mounted di `routes/index.ts` sebagai `/reports`.
 - Test `apps/api/src/test/reports.test.ts`: 401, origin 403, query invalid (422), isolasi akun A/B, total omzet benar dengan beberapa transaksi + item, hari kosong → `totalOmzet 0`.
 
 ### Mobile (`apps/mobile`)
+
 - `features/reports/api.ts`: `fetchDailyReport(from, to)` → `apiFetch<DataResponse<DailyReportDto>>`.
 - `features/reports/queries.ts`: `dailyReportQuery` menjadi merge:
   1. `local = getDailyReport(day)` (selalu jalan, sumber kebenaran offline),
@@ -58,6 +61,7 @@ Saat ini layar Laporan hanya membaca SQLite perangkat. Akibatnya: penjualan dari
 - Test `apps/mobile/src/test/report-merge.test.ts`: merge memakai ulang `summarize` (union benar, duplikat id tidak dobel, server-only row masuk, local-pending row masuk, fetch gagal → lokal saja).
 
 ### Verifikasi
+
 `pnpm lint`, `pnpm typecheck`, `pnpm test` (API + mobile), `pnpm build`, `pnpm run doctor`. Maestro tetap tidak bisa jalan lokal (tanpa emulator) — risiko yang diketahui.
 
 ## What's left to the builder

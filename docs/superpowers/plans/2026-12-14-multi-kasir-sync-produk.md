@@ -31,6 +31,7 @@
 ### Task 1: Shared RBAC Permissions, Product Sync Validators, & Multi-Kasir DTO/CSV
 
 **Files:**
+
 - Modify: `packages/shared/src/permissions.ts`
 - Modify: `packages/shared/src/validators/products.ts`
 - Modify: `packages/shared/src/validators/reports.ts`
@@ -39,6 +40,7 @@
 - Modify: `apps/api/src/test/reports-validator.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `statement` (`products: ["manage"]`, `reports: ["read-any"]`, `notes: ["read-any", "delete-any"]`) di `packages/shared/src/permissions.ts`
   - `syncProductItemSchema`, `syncProductsSchema`, `listProductsQuerySchema`, `SyncProductItemInput`, `SyncProductsInput`, `ListProductsQueryInput` di `packages/shared/src/validators/products.ts`
@@ -49,6 +51,7 @@
 - [ ] **Step 1: Write failing tests for new validators, permissions, and CSV cashier column**
 
 Tambahkan unit test di `apps/api/src/test/reports-validator.test.ts` untuk:
+
 - `roleHasPermission("admin", { products: ["manage"], reports: ["read-any"] }) === true` dan `roleHasPermission("user", { products: ["manage"] }) === false` / `{ reports: ["read-any"] } === false`.
 - `syncProductsSchema` menolak array kosong, >100 item, harga `<= 0`, dan menerima `deletedAt: null` atau ISO string.
 - `adminPeriodReportQuerySchema` menerima `cashierId` opsional dan menolak key tak dikenal (`.strict()`).
@@ -84,6 +87,7 @@ git commit -m "feat(shared): add multi-kasir RBAC permissions, product sync sche
 ### Task 2: PostgreSQL `products` Schema, Product Sync API, & Auto Stock Decrement
 
 **Files:**
+
 - Create: `apps/api/src/db/schema/products.ts`
 - Modify: `apps/api/src/db/schema/index.ts`
 - Create: `apps/api/drizzle/*` (generated via `pnpm db:generate`)
@@ -94,6 +98,7 @@ git commit -m "feat(shared): add multi-kasir RBAC permissions, product sync sche
 - Create: `apps/api/src/test/products.test.ts`
 
 **Interfaces:**
+
 - Consumes: `syncProductsSchema`, `listProductsQuerySchema`, `ProductDto`, `SyncProductsResult`, `{ products: ["manage"] }`
 - Produces:
   - `listProducts(query: ListProductsQueryInput): Promise<ProductDto[]>`
@@ -104,6 +109,7 @@ git commit -m "feat(shared): add multi-kasir RBAC permissions, product sync sche
 - [ ] **Step 1: Add Drizzle schema `apps/api/src/db/schema/products.ts`, export in `index.ts`, generate & apply migration**
 
 Definisikan tabel `products`:
+
 - `id: uuid("id").primaryKey()`
 - `name: varchar("name", { length: 120 }).notNull()`
 - `price: integer("price").notNull()`
@@ -113,11 +119,12 @@ Definisikan tabel `products`:
 - `createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()`
 - `updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" })`
 - Index `products_updated_idx` pada `updatedAt` dan `products_name_idx` pada `name`.
-Jalankan `pnpm db:generate`, periksa SQL hasil generate, lalu jalankan `pnpm db:migrate`.
+  Jalankan `pnpm db:generate`, periksa SQL hasil generate, lalu jalankan `pnpm db:migrate`.
 
 - [ ] **Step 2: Write failing integration tests in `apps/api/src/test/products.test.ts`**
 
 Tulis test yang memverifikasi:
+
 1. `GET /api/products` & `POST /api/products/sync` mengembalikan `401` tanpa sesi dan `403` untuk origin tidak tepercaya.
 2. `user` (kasir) mendapat `403 FORBIDDEN` pada `POST /api/products/sync`, tetapi `200` pada `GET /api/products`.
 3. `admin` dapat membuat, mengubah, dan soft-delete (`deletedAt`) produk via `POST /api/products/sync`, lalu `GET /api/products` (termasuk `?since=`) mengembalikannya untuk kasir.
@@ -132,9 +139,9 @@ Expected: FAIL (route `/api/products` belum ada / 404).
 - [ ] **Step 4: Implement `products.service.ts`, `products.routes.ts`, register in `routes/index.ts`, and add stock decrement in `transactions.service.ts`**
 
 - `listProducts({ since })`: select dari `products`, filter `gte(products.updatedAt, new Date(since))` bila `since` ada, urutkan `asc(products.name), asc(products.id)`.
-- `syncProducts(userId, { products: items })`: di dalam `db.transaction`, deduplikasi `items` berdasarkan `id` (ambil `updatedAt` terbaru jika ada duplikat dalam satu batch), lalu upsert memakai `onConflictDoUpdate` dengan kondisi `where: sql\`${products.updatedAt} <= excluded.updated_at\`` (LWW); kembalikan `{ accepted: uniqueItems.map((p) => p.id) }`.
+- `syncProducts(userId, { products: items })`: di dalam `db.transaction`, deduplikasi `items` berdasarkan `id` (ambil `updatedAt` terbaru jika ada duplikat dalam satu batch), lalu upsert memakai `onConflictDoUpdate` dengan kondisi `where: sql\`${products.updatedAt} <= excluded.updated_at\``(LWW); kembalikan`{ accepted: uniqueItems.map((p) => p.id) }`.
 - `products.routes.ts`: `requireAuth`, `requireTrustedOrigin`; `GET /` memanggil `listProducts`; `POST /sync` dijaga `requirePermission({ products: ["manage"] })` + `jsonBody` memanggil `syncProducts`.
-- `transactions.service.ts`: setelah `insert(transactionItems)` untuk transaksi di `acceptedSet`, kumpulkan `qtyByProductId = new Map<string, number>()` dari item transaksi yang baru diterima (yang `productId !== null`), lalu untuk setiap `[productId, qty]` jalankan update pada `products` dengan `sql\`GREATEST(0, ${products.stock} - ${qty})\`` dan `updatedAt: new Date()` di mana `and(eq(products.id, productId), isNotNull(products.stock))`.
+- `transactions.service.ts`: setelah `insert(transactionItems)` untuk transaksi di `acceptedSet`, kumpulkan `qtyByProductId = new Map<string, number>()` dari item transaksi yang baru diterima (yang `productId !== null`), lalu untuk setiap `[productId, qty]` jalankan update pada `products` dengan `sql\`GREATEST(0, ${products.stock} - ${qty})\``dan`updatedAt: new Date()`di mana`and(eq(products.id, productId), isNotNull(products.stock))`.
 
 - [ ] **Step 5: Run API tests**
 
@@ -153,11 +160,13 @@ git commit -m "feat(api): add product catalog sync endpoints and automatic stock
 ### Task 3: Cross-Account Admin Reports & CSV Export Endpoints
 
 **Files:**
+
 - Modify: `apps/api/src/services/reports.service.ts`
 - Modify: `apps/api/src/routes/admin.routes.ts`
 - Modify: `apps/api/src/test/reports.test.ts`
 
 **Interfaces:**
+
 - Consumes: `adminDailyReportQuerySchema`, `adminPeriodReportQuerySchema`, `formatTransactionsCsv(..., includeCashier)`
 - Produces:
   - `getAnyDailyReport(query: AdminDailyReportQueryInput): Promise<DailyReportDto>`
@@ -168,6 +177,7 @@ git commit -m "feat(api): add product catalog sync endpoints and automatic stock
 - [ ] **Step 1: Write failing tests in `apps/api/src/test/reports.test.ts`**
 
 Tambahkan suite `Admin multi-kasir reports`:
+
 1. `401` tanpa sesi dan `403 FORBIDDEN` jika dipanggil oleh role `user` (kasir) untuk ketiga endpoint `/api/admin/reports/{daily,summary,export}`.
 2. Untuk `admin`:
    - `GET /api/admin/reports/daily` menggabungkan transaksi dari dua akun kasir berbeda dan mengisi `cashierName` pada setiap transaksi.
@@ -204,6 +214,7 @@ git commit -m "feat(api): add admin multi-kasir daily, period, and CSV export en
 ### Task 4: Mobile SQLite v3 Migration, Offline Product Store, & Sync Engine
 
 **Files:**
+
 - Modify: `apps/mobile/src/lib/db.ts`
 - Modify: `apps/mobile/src/features/products/store.ts`
 - Create: `apps/mobile/src/features/products/api.ts`
@@ -218,6 +229,7 @@ git commit -m "feat(api): add admin multi-kasir daily, period, and CSV export en
 - Modify: `apps/mobile/src/test/sync-engine.test.ts`
 
 **Interfaces:**
+
 - Consumes: `GET /api/products`, `POST /api/products/sync`, `SyncProductItemInput`, `ProductDto`, `roleHasPermission`
 - Produces:
   - SQLite `DATABASE_VERSION = 3` (`products.sync_status`, `products.deleted_at`)
@@ -275,6 +287,7 @@ git commit -m "feat(mobile): add offline-first product sync and catalog pull in 
 ### Task 5: Mobile Multi-Kasir UI (Home, Read-Only Produk, Laporan Semua Kasir, & Admin Kelola Kasir)
 
 **Files:**
+
 - Modify: `apps/mobile/src/app/index.tsx`
 - Modify: `apps/mobile/src/app/produk.tsx`
 - Modify: `apps/mobile/src/features/products/components/product-item.tsx`
@@ -289,6 +302,7 @@ git commit -m "feat(mobile): add offline-first product sync and catalog pull in 
 - Create: `apps/mobile/src/test/produk-screen.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `roleHasPermission`, `/api/admin/reports/*`, `authClient.admin.listUsers`, `authClient.admin.setRole`, `refreshCatalog`
 - Produces:
   - `ReportScope = "mine" | "all"` pada `reports/api.ts`, `reports/queries.ts`, `reports/hooks.ts`, dan UI toggle di `laporan.tsx`
@@ -326,13 +340,14 @@ Expected: FAIL.
 - [ ] **Step 4: Run full verification (lint, typecheck, build, doctor, tests)**
 
 Run:
+
 - `pnpm lint`
 - `pnpm typecheck`
 - `pnpm --filter @starter/mobile test`
 - `pnpm test` (verifikasi `@starter/api` + `@starter/mobile`)
 - `pnpm build`
 - `pnpm run doctor`
-Expected: Semua lint, typecheck, build, doctor, test API, dan test mobile PASS.
+  Expected: Semua lint, typecheck, build, doctor, test API, dan test mobile PASS.
 
 - [ ] **Step 5: Commit**
 

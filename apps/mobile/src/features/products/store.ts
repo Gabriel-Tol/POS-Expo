@@ -54,7 +54,9 @@ export async function listProducts(search = ""): Promise<Product[]> {
   return rows.map(map);
 }
 
-export async function createProduct(input: CreateProductInput): Promise<Product> {
+export async function createProduct(
+  input: CreateProductInput,
+): Promise<Product> {
   const db = await getDb();
   const now = new Date().toISOString();
   const id = newId();
@@ -158,15 +160,17 @@ export async function markProductsSynced(ids: string[]): Promise<void> {
   });
 }
 
-export async function applyServerCatalog(items: {
-  id: string;
-  name: string;
-  price: number;
-  stock: number | null;
-  deletedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}[]): Promise<void> {
+export async function applyServerCatalog(
+  items: {
+    id: string;
+    name: string;
+    price: number;
+    stock: number | null;
+    deletedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }[],
+): Promise<void> {
   const db = await getDb();
   await db.withExclusiveTransactionAsync(async (txn) => {
     for (const item of items) {
@@ -211,4 +215,3 @@ export async function applyServerCatalog(items: {
     }
   });
 }
-

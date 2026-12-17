@@ -68,7 +68,11 @@ export default function HomeScreen() {
 
       <View className="gap-3">
         {menus.map((menu) => (
-          <PressableMenu key={menu.href} menu={menu} onOpen={() => router.push(menu.href)} />
+          <PressableMenu
+            key={menu.href}
+            menu={menu}
+            onOpen={() => router.push(menu.href)}
+          />
         ))}
       </View>
 

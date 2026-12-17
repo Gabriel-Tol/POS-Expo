@@ -14,7 +14,11 @@ export function SyncStatusBanner() {
       ? `Menunggu sync (${pendingCount})`
       : "Tersinkron";
 
-  const icon = isSyncing ? RefreshCw : pendingCount > 0 ? CloudUpload : CloudCheck;
+  const icon = isSyncing
+    ? RefreshCw
+    : pendingCount > 0
+      ? CloudUpload
+      : CloudCheck;
 
   return (
     <View className="gap-1.5 rounded-xl border border-border bg-card px-4 py-3">
@@ -23,7 +27,9 @@ export function SyncStatusBanner() {
           <Icon
             as={icon}
             size={18}
-            className={pendingCount > 0 ? "text-primary" : "text-muted-foreground"}
+            className={
+              pendingCount > 0 ? "text-primary" : "text-muted-foreground"
+            }
           />
           <Text className="text-sm font-medium" testID="sync-status-text">
             {statusText}

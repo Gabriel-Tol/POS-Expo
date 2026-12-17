@@ -30,7 +30,8 @@ jest.mock("@/lib/db", () => ({
 
 let mockIdSeq = 0;
 jest.mock("@/lib/id", () => ({
-  newId: () => `11111111-1111-4111-8111-${String(++mockIdSeq).padStart(12, "0")}`,
+  newId: () =>
+    `11111111-1111-4111-8111-${String(++mockIdSeq).padStart(12, "0")}`,
 }));
 
 function makeFakeProductDb(initial: ProductRow[] = []) {
@@ -70,7 +71,10 @@ function makeFakeProductDb(initial: ProductRow[] = []) {
       return [];
     },
     runAsync: async (sql: string, ...params: unknown[]) => {
-      if (sql.startsWith("INSERT INTO products") && !sql.includes("ON CONFLICT")) {
+      if (
+        sql.startsWith("INSERT INTO products") &&
+        !sql.includes("ON CONFLICT")
+      ) {
         const [id, name, price, stock, createdAt, updatedAt] = params as [
           string,
           string,
@@ -127,7 +131,11 @@ function makeFakeProductDb(initial: ProductRow[] = []) {
         }
         return { changes: 0 };
       }
-      if (sql.includes("SET deleted_at = ?, updated_at = ?, sync_status = 'pending'")) {
+      if (
+        sql.includes(
+          "SET deleted_at = ?, updated_at = ?, sync_status = 'pending'",
+        )
+      ) {
         const [deletedAt, updatedAt, id] = params as [string, string, string];
         const row = rows.find((r) => r.id === id && r.deleted_at === null);
         if (!row) return { changes: 0 };
@@ -161,9 +169,15 @@ function makeFakeProductDb(initial: ProductRow[] = []) {
         }
         return { changes: ids.size };
       }
-      if (sql.includes("DELETE FROM products WHERE id = ? AND sync_status = 'synced'")) {
+      if (
+        sql.includes(
+          "DELETE FROM products WHERE id = ? AND sync_status = 'synced'",
+        )
+      ) {
         const id = params[0] as string;
-        const idx = rows.findIndex((r) => r.id === id && r.sync_status === "synced");
+        const idx = rows.findIndex(
+          (r) => r.id === id && r.sync_status === "synced",
+        );
         if (idx >= 0) {
           rows.splice(idx, 1);
           return { changes: 1 };

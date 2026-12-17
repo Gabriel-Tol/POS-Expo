@@ -9,6 +9,7 @@ Fase 1.1 menambahkan sinkronisasi transaksi penjualan ke server PostgreSQL via E
 ## Goals, Non-Goals & Anti-Goals
 
 **Goals**
+
 - Setiap transaksi baru tersimpan di SQLite lokal dengan `sync_status = 'pending'`.
 - Saat perangkat online dan user login, transaksi `pending` otomatis dikirim ke API dalam batch, dan hanya berubah menjadi `synced` setelah server mengakui (`accepted` atau `duplicates`).
 - Endpoint server idempoten berdasarkan `id` (UUID transaksi dari client) sehingga retry tidak pernah menggandakan omzet.
@@ -16,11 +17,13 @@ Fase 1.1 menambahkan sinkronisasi transaksi penjualan ke server PostgreSQL via E
 - Indikator status sync tampil di Home (`index.tsx`) dan Laporan (`laporan.tsx`): `"Menunggu sync (n)"` + tombol sync manual atau `"Tersinkron"`, plus penanda kecil `"Pending"` pada baris transaksi yang belum tersinkron di Laporan.
 
 **Non-Goals**
+
 - Tidak ada sinkronisasi katalog produk (produk tetap lokal di SQLite).
 - Tidak ada endpoint laporan server (layar Laporan tetap membaca dari SQLite lokal).
 - Tidak ada multi-kasir / RBAC baru (semua transaksi milik akun yang login).
 
 **Anti-Goals**
+
 - Memblokir layar kasir saat checkout ketika jaringan lambat atau offline.
 - Menulis atau menimpa transaksi milik user lain ketika terjadi tabrakan UUID.
 
@@ -40,6 +43,7 @@ Fase 1.1 menambahkan sinkronisasi transaksi penjualan ke server PostgreSQL via E
 ## Decisions
 
 ### 1. Skema PostgreSQL (`apps/api/src/db/schema/transactions.ts`)
+
 - `transactions`:
   - `id`: `uuid("id").primaryKey()` (UUID dari client, wajib diisi client).
   - `userId`: `text("user_id").notNull().references(() => user.id, { onDelete: "cascade" })`.
@@ -49,7 +53,7 @@ Fase 1.1 menambahkan sinkronisasi transaksi penjualan ke server PostgreSQL via E
   - `change`: `integer("change").notNull()`.
   - `soldAt`: `timestamp("sold_at", { withTimezone: true }).notNull()`.
   - `createdAt`: `timestamp("created_at", { withTimezone: true }).defaultNow().notNull()`.
-  - Index: `(userId, soldAt DESC, id DESC)` untuk listing. *(Keputusan desain: tidak memakai unique index pada `(userId, noReceipt)` agar dua perangkat di akun yang sama pada milidetik sama tidak memicu error 500 `23505`; `id` UUID client adalah satu-satunya kunci idempoten.)*
+  - Index: `(userId, soldAt DESC, id DESC)` untuk listing. _(Keputusan desain: tidak memakai unique index pada `(userId, noReceipt)` agar dua perangkat di akun yang sama pada milidetik sama tidak memicu error 500 `23505`; `id` UUID client adalah satu-satunya kunci idempoten.)_
 - `transactionItems`:
   - `id`: `uuid("id").defaultRandom().primaryKey()`.
   - `transactionId`: `uuid("transaction_id").notNull().references(() => transactions.id, { onDelete: "cascade" })`.
@@ -60,6 +64,7 @@ Fase 1.1 menambahkan sinkronisasi transaksi penjualan ke server PostgreSQL via E
 - Export keduanya dari `apps/api/src/db/schema/index.ts`, generate + jalankan migrasi Drizzle (`pnpm db:generate`, `pnpm db:migrate`).
 
 ### 2. Kontrak Bersama (`packages/shared`)
+
 - `packages/shared/src/validators/transactions.ts` (diekspor via `package.json` `./validators/transactions`):
   - `syncTransactionItemSchema`: `.strict()` — `{ productId: uuid.nullable(), productName: trim 1..120, price: int > 0, qty: int > 0 }`.
   - `syncTransactionSchema`: `.strict()` — `{ id: uuid, noReceipt: trim 1..40, total: int > 0, amountPaid: int >= 0, change: int >= 0, soldAt: iso datetime, items: array(1..100) }`, dengan `.refine` memverifikasi `total === sum(price * qty)`, `amountPaid >= total`, dan `change === amountPaid - total`.
@@ -69,6 +74,7 @@ Fase 1.1 menambahkan sinkronisasi transaksi penjualan ke server PostgreSQL via E
   - `TransactionItemDto`, `TransactionDto`, `SyncTransactionsResult` (`{ accepted: string[]; duplicates: string[] }`).
 
 ### 3. API Service & Routes (`apps/api/src`)
+
 - `services/transactions.service.ts`:
   - `syncTransactions(userId, input)` dijalankan dalam `db.transaction`:
     1. Insert ke `transactions` dengan `onConflictDoNothing({ target: transactions.id })` dan `.returning({ id: transactions.id })` → kumpulan `accepted`.
@@ -83,6 +89,7 @@ Fase 1.1 menambahkan sinkronisasi transaksi penjualan ke server PostgreSQL via E
   - Daftarkan di `routes/index.ts` sebagai `/transactions`.
 
 ### 4. SQLite Migrasi v2 & Sync Engine (`apps/mobile`)
+
 - `src/lib/db.ts`:
   - `DATABASE_VERSION = 2`.
   - Migrasi bertahap berdasarkan `user_version`:
@@ -90,7 +97,7 @@ Fase 1.1 menambahkan sinkronisasi transaksi penjualan ke server PostgreSQL via E
     - `v < 2`: jalankan `ALTER TABLE transactions ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'pending'; ALTER TABLE transactions ADD COLUMN user_id TEXT; CREATE INDEX IF NOT EXISTS idx_transactions_sync_status ON transactions (sync_status); PRAGMA user_version = 2;`.
   - Bungkus migrasi dalam `withExclusiveTransactionAsync` agar atomik.
 - `src/features/kasir/store.ts`:
-  - `saveTransaction` eksplisit menulis `sync_status = 'pending'` dan `user_id` dari session aktif (bila ada). *(Keputusan desain: mengikat transaksi baru ke `user_id` agar jika ada pergantian akun di perangkat yang sama, transaksi pending milik Akun A tidak ikut terkirim ke akun Akun B. Transaksi lama Fase 1 dengan `user_id IS NULL` tetap di-sync oleh akun yang sedang login.)*
+  - `saveTransaction` eksplisit menulis `sync_status = 'pending'` dan `user_id` dari session aktif (bila ada). _(Keputusan desain: mengikat transaksi baru ke `user_id` agar jika ada pergantian akun di perangkat yang sama, transaksi pending milik Akun A tidak ikut terkirim ke akun Akun B. Transaksi lama Fase 1 dengan `user_id IS NULL` tetap di-sync oleh akun yang sedang login.)_
 - `src/features/reports/report.ts` & `store.ts`:
   - Ikut baca `sync_status` (`"pending" | "synced"`) agar layar Laporan bisa menampilkan penanda `"Pending"` pada baris yang belum tersinkron.
 - `src/features/sync/`:
@@ -100,7 +107,7 @@ Fase 1.1 menambahkan sinkronisasi transaksi penjualan ke server PostgreSQL via E
     - Mutex/lock promise agar tidak terjadi dua proses sync paralel.
     - Loop batch (maks 25 per request) sampai habis atau gagal.
     - Hanya menandai `synced` untuk ID di `accepted` + `duplicates`.
-    - *(Keputusan desain anti-loop)*: jika respons `200` tidak mengakui satu pun ID yang dikirim (`accepted.length + duplicates.length === 0`) atau masih menyisakan ID tak diakui di batch itu, hentikan loop segera dan set `lastError` (jangan tight-loop). Jika terjadi error `4xx` selain `401` (mis. `422`), hentikan retry otomatis sampai user memicu sync manual atau ada transaksi baru; untuk network/`5xx`, gunakan exponential backoff (`5s → 15s → 45s → 120s max`). Untuk `401`, hentikan retry dan biarkan handler `queryClient` menyegarkan session. Data lokal tidak pernah dihapus saat gagal.
+    - _(Keputusan desain anti-loop)_: jika respons `200` tidak mengakui satu pun ID yang dikirim (`accepted.length + duplicates.length === 0`) atau masih menyisakan ID tak diakui di batch itu, hentikan loop segera dan set `lastError` (jangan tight-loop). Jika terjadi error `4xx` selain `401` (mis. `422`), hentikan retry otomatis sampai user memicu sync manual atau ada transaksi baru; untuk network/`5xx`, gunakan exponential backoff (`5s → 15s → 45s → 120s max`). Untuk `401`, hentikan retry dan biarkan handler `queryClient` menyegarkan session. Data lokal tidak pernah dihapus saat gagal.
   - `hooks.ts`:
     - `usePendingSyncCount()`: `useQuery` membaca SQLite dengan `networkMode: "offlineFirst"`.
     - `useSyncStatus()`: menggabungkan `pendingCount`, `isSyncing`, `lastError`, `syncNow()`.

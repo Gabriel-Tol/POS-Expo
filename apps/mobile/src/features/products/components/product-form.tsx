@@ -32,9 +32,7 @@ export function ProductForm({
   idPrefix: string;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
-  const [price, setPrice] = useState(
-    initial ? String(initial.price) : "",
-  );
+  const [price, setPrice] = useState(initial ? String(initial.price) : "");
   const [stock, setStock] = useState(
     initial?.stock != null ? String(initial.stock) : "",
   );

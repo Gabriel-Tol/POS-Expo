@@ -1,7 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UpdateProductInput } from "@starter/shared/validators/products";
 import { createProduct, deleteProduct, updateProduct } from "./store";
-import { productsKeys, productsListQuery, refreshCatalogQuery } from "./queries";
+import {
+  productsKeys,
+  productsListQuery,
+  refreshCatalogQuery,
+} from "./queries";
 import { applyServerCatalog } from "./store";
 import { triggerSync } from "@/features/sync/sync";
 

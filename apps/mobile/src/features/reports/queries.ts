@@ -30,8 +30,11 @@ export const reportsKeys = {
   all: ["reports"] as const,
   daily: (key: string, userId?: string | null) =>
     [...reportsKeys.all, "daily", key, userId ?? "anon"] as const,
-  period: (mode: PeriodMode, userId?: string | null, day = dayKey(new Date())) =>
-    [...reportsKeys.all, "period", mode, day, userId ?? "anon"] as const,
+  period: (
+    mode: PeriodMode,
+    userId?: string | null,
+    day = dayKey(new Date()),
+  ) => [...reportsKeys.all, "period", mode, day, userId ?? "anon"] as const,
   adminDaily: (key: string) =>
     [...reportsKeys.all, "admin", "daily", key] as const,
   adminPeriod: (mode: PeriodMode, day = dayKey(new Date())) =>
@@ -100,7 +103,12 @@ export async function loadMergedPeriodReport(
       utcOffsetMinutes,
       options.signal,
     );
-    return mergePeriodReport(local.rows, local.itemRows, server, utcOffsetMinutes);
+    return mergePeriodReport(
+      local.rows,
+      local.itemRows,
+      server,
+      utcOffsetMinutes,
+    );
   } catch (error) {
     if (options.signal?.aborted) throw error;
     if (error instanceof ApiError && error.status === 401) {
@@ -117,7 +125,8 @@ export function periodReportQuery(
 ) {
   return queryOptions({
     queryKey: reportsKeys.period(mode, userId, dayKey(now)),
-    queryFn: ({ signal }) => loadMergedPeriodReport(mode, userId, { signal, now }),
+    queryFn: ({ signal }) =>
+      loadMergedPeriodReport(mode, userId, { signal, now }),
     enabled: Boolean(userId),
     networkMode: "offlineFirst" as const,
   });
@@ -143,8 +152,7 @@ export function adminPeriodReportQuery(
 }
 
 export type ExportResult =
-  | { ok: true; method: "shared" | "copied" }
-  | { ok: false; message: string };
+  { ok: true; method: "shared" | "copied" } | { ok: false; message: string };
 
 export async function exportPeriodReport(
   mode: PeriodMode,
@@ -213,7 +221,10 @@ export async function exportAdminPeriodReport(
   }
 
   try {
-    const res = await Share.share({ message: csv, title: "Laporan Semua Kasir" });
+    const res = await Share.share({
+      message: csv,
+      title: "Laporan Semua Kasir",
+    });
     if (res.action !== Share.dismissedAction) {
       return { ok: true, method: "shared" };
     }

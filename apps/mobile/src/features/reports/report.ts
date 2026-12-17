@@ -59,7 +59,10 @@ export function summarize(rows: TxnRow[], itemRows: ItemRow[]): DailyReport {
     const list = itemsByTxn.get(row.transaction_id) ?? [];
     list.push(item);
     itemsByTxn.set(row.transaction_id, list);
-    qtyByName.set(row.product_name, (qtyByName.get(row.product_name) ?? 0) + row.qty);
+    qtyByName.set(
+      row.product_name,
+      (qtyByName.get(row.product_name) ?? 0) + row.qty,
+    );
   }
 
   const transactions = rows.map((row) => ({
