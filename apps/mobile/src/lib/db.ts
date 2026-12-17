@@ -3,7 +3,7 @@ import * as SQLite from "expo-sqlite";
 // The cashier works offline first: SQLite is the source of truth for products,
 // transactions, and stock. Transactions sync to PostgreSQL in the background.
 const DATABASE_NAME = "app.db";
-const DATABASE_VERSION = 4;
+const DATABASE_VERSION = 6;
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -84,6 +84,47 @@ export async function migrateDb(db: SQLite.SQLiteDatabase): Promise<void> {
           PRIMARY KEY (user_id, product_id)
         );
         PRAGMA user_version = 4;
+      `);
+      version = 4;
+    }
+
+    if (version < 5) {
+      await txn.execAsync(`
+        CREATE TABLE store_profile (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          store_name TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        INSERT INTO store_profile (id, store_name, created_at, updated_at)
+          SELECT 1, 'Toko Saya', datetime('now'), datetime('now')
+          WHERE EXISTS (SELECT 1 FROM products)
+             OR EXISTS (SELECT 1 FROM transactions);
+        PRAGMA user_version = 5;
+      `);
+      version = 5;
+    }
+
+    if (version < 6) {
+      await txn.execAsync(`
+        ALTER TABLE cart_draft RENAME TO cart_draft_legacy;
+        CREATE TABLE cart_draft (
+          product_id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          price INTEGER NOT NULL CHECK (price > 0),
+          qty INTEGER NOT NULL CHECK (qty > 0),
+          stock INTEGER,
+          position INTEGER NOT NULL
+        );
+        INSERT INTO cart_draft (product_id, name, price, qty, stock, position)
+          SELECT product_id, name, price, qty, stock, position
+          FROM (
+            SELECT product_id, name, price, qty, stock, position,
+              ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY position DESC) AS row_number
+            FROM cart_draft_legacy
+          )
+          WHERE row_number = 1;
+        PRAGMA user_version = 6;
       `);
     }
   });

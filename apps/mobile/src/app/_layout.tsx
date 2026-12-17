@@ -6,74 +6,62 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { SplashScreen, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useColorScheme } from "nativewind";
-import { roleHasPermission } from "@starter/shared/permissions";
 import { siteConfig } from "@starter/shared/site";
-import { useAutoSync } from "@/features/sync/hooks";
-import { authClient } from "@/lib/auth-client";
+import { getStoreName } from "@/features/store-profile/store";
 import { createQueryClient } from "@/lib/query-client";
 import { NAV_THEME } from "@/lib/theme";
 
-// Keep the splash screen up until the stored session has been read.
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const { colorScheme } = useColorScheme();
   const [queryClient] = useState(createQueryClient);
-  const { data: session, isPending } = authClient.useSession();
-  const userId = session?.user.id;
+  const [storeName, setStoreName] = useState<string | null>(null);
+  const [isPending, setIsPending] = useState(true);
 
   useEffect(() => {
-    if (!isPending) SplashScreen.hide();
-  }, [isPending]);
+    let active = true;
+    void getStoreName()
+      .then((name) => {
+        if (active) setStoreName(name);
+      })
+      .finally(() => {
+        if (active) {
+          setIsPending(false);
+          SplashScreen.hide();
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  // Cached data belongs to one account. Drop it whenever the account changes,
-  // including sign-out, so the next person never sees it.
-  useEffect(() => {
-    queryClient.clear();
-  }, [userId, queryClient]);
+  if (isPending) return null;
 
-  const signedIn = Boolean(session);
-  // Hiding a screen is presentation only: the admin API checks every request.
-  const isAdmin = roleHasPermission(session?.user.role, {
-    notes: ["read-any"],
-  });
+  const configured = Boolean(storeName);
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AutoSyncRunner enabled={signedIn} userId={userId} />
       <ThemeProvider
         value={NAV_THEME[colorScheme === "dark" ? "dark" : "light"]}
       >
         <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
         <Stack>
-          <Stack.Protected guard={signedIn} redirectTo="/sign-in">
-            <Stack.Screen name="index" options={{ title: siteConfig.name }} />
+          <Stack.Protected guard={configured} redirectTo="/sign-in">
+            <Stack.Screen
+              name="index"
+              options={{ title: storeName ?? siteConfig.name }}
+            />
             <Stack.Screen name="kasir" options={{ title: "Kasir" }} />
             <Stack.Screen name="produk" options={{ title: "Produk" }} />
             <Stack.Screen name="laporan" options={{ title: "Laporan" }} />
-            <Stack.Screen name="notes" options={{ title: "Notes" }} />
-            <Stack.Protected guard={isAdmin} redirectTo="/">
-              <Stack.Screen name="admin" options={{ title: "Admin" }} />
-            </Stack.Protected>
           </Stack.Protected>
-          <Stack.Protected guard={!signedIn} redirectTo="/">
+          <Stack.Protected guard={!configured} redirectTo="/">
             <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-            <Stack.Screen name="sign-up" options={{ headerShown: false }} />
           </Stack.Protected>
         </Stack>
         <PortalHost />
       </ThemeProvider>
     </QueryClientProvider>
   );
-}
-
-function AutoSyncRunner({
-  enabled,
-  userId,
-}: {
-  enabled: boolean;
-  userId?: string;
-}) {
-  useAutoSync(enabled, userId);
-  return null;
 }

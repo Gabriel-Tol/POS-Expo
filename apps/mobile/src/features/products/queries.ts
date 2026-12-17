@@ -1,6 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
 import { listProducts } from "./store";
-import { fetchServerCatalog } from "./api";
 
 export const productsKeys = {
   all: ["products"] as const,
@@ -14,14 +13,5 @@ export function productsListQuery(search: string) {
     queryKey: [...productsKeys.lists(), search],
     queryFn: () => listProducts(search),
     networkMode: "offlineFirst",
-  });
-}
-
-export function refreshCatalogQuery() {
-  return queryOptions({
-    queryKey: [...productsKeys.all, "refresh"],
-    queryFn: () => fetchServerCatalog(),
-    networkMode: "offlineFirst",
-    retry: false,
   });
 }

@@ -66,8 +66,18 @@ describe("migrateDb", () => {
     expect(joined).toContain("PRAGMA user_version = 4");
   });
 
-  it("does nothing when already at user_version 4", async () => {
+  it("adds the local store profile and migrates the cart when upgrading v4", async () => {
     const { db, executed } = fakeMigrationDb(4);
+    await migrateDb(db);
+    const joined = executed.join("\n");
+    expect(joined).toContain("CREATE TABLE store_profile");
+    expect(joined).toContain("INSERT INTO store_profile");
+    expect(joined).toContain("ALTER TABLE cart_draft RENAME");
+    expect(joined).toContain("PRAGMA user_version = 6");
+  });
+
+  it("does nothing when already at user_version 6", async () => {
+    const { db, executed } = fakeMigrationDb(6);
     await migrateDb(db);
     expect(executed).toHaveLength(0);
   });

@@ -1,19 +1,10 @@
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Stack, useRouter } from "expo-router";
-import {
-  BarChart3,
-  NotebookPen,
-  Package,
-  ShieldCheck,
-  ShoppingCart,
-} from "lucide-react-native";
-import { roleHasPermission } from "@starter/shared/permissions";
-import { SignOutButton } from "@/components/sign-out-button";
-import { Button } from "@/components/ui/button";
+import { BarChart3, Package, ShoppingCart, Store } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { SyncStatusBanner } from "@/features/sync/components/sync-status";
-import { authClient } from "@/lib/auth-client";
+import { getStoreName } from "@/features/store-profile/store";
 
 const menus = [
   {
@@ -41,12 +32,11 @@ const menus = [
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { data: session } = authClient.useSession();
-  if (!session) return null;
-  const { user } = session;
-  // Hiding the button is presentation only. The admin screen and API guard
-  // themselves.
-  const isAdmin = roleHasPermission(user.role, { notes: ["read-any"] });
+  const [storeName, setStoreName] = useState("");
+
+  useEffect(() => {
+    void getStoreName().then((name) => setStoreName(name ?? "Toko"));
+  }, []);
 
   return (
     <ScrollView
@@ -54,53 +44,27 @@ export default function HomeScreen() {
       contentContainerClassName="gap-6 p-6"
       contentInsetAdjustmentBehavior="automatic"
     >
-      <Stack.Screen options={{ headerRight: () => <SignOutButton /> }} />
+      <Stack.Screen options={{ title: storeName }} />
       <View className="gap-1">
-        <Text className="text-3xl font-semibold tracking-tight">
-          Welcome, {user.name}.
-        </Text>
+        <View className="flex-row items-center gap-2">
+          <Icon as={Store} size={20} />
+          <Text className="text-3xl font-semibold tracking-tight">
+            {storeName}
+          </Text>
+        </View>
         <Text className="text-base text-muted-foreground">
           Mau jualan atau cek laporan hari ini?
         </Text>
       </View>
 
-      <SyncStatusBanner />
-
       <View className="gap-3">
         {menus.map((menu) => (
-          <PressableMenu key={menu.href} menu={menu} onOpen={() => router.push(menu.href)} />
+          <PressableMenu
+            key={menu.href}
+            menu={menu}
+            onOpen={() => router.push(menu.href)}
+          />
         ))}
-      </View>
-
-      {isAdmin && (
-        <View className="gap-3 rounded-xl border border-border bg-card px-5 py-4">
-          <Text className="text-sm leading-6 text-muted-foreground">
-            Your role can read every account’s notes.
-          </Text>
-          <Button
-            variant="outline"
-            size="sm"
-            className="self-start"
-            onPress={() => router.push("/admin")}
-          >
-            <Icon as={ShieldCheck} size={16} />
-            <Text>Open admin</Text>
-          </Button>
-        </View>
-      )}
-
-      <View className="gap-3">
-        <Button
-          variant="outline"
-          className="self-start"
-          onPress={() => router.push("/notes")}
-        >
-          <Icon as={NotebookPen} size={16} />
-          <Text>Open the Notes example</Text>
-        </Button>
-        <Text className="text-sm text-muted-foreground">
-          Signed in as {user.email}
-        </Text>
       </View>
     </ScrollView>
   );

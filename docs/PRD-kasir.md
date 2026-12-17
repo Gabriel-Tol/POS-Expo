@@ -1,28 +1,28 @@
 # PRD — Aplikasi Kasir Sederhana (Mobile)
 
-- **Status**: Draft v1
-- **Tech stack**: Expo SDK 58 (React Native, Expo Router, NativeWind, TanStack Query) · Express 5 + Drizzle + PostgreSQL · Better Auth · monorepo starter ini
-- **Platform target**: Mobile (Expo Go), backend sebagai sinkronisasi & sumber data akhir
+- **Status**: Draft v2 — lokal penuh
+- **Tech stack**: Expo SDK 58 (React Native, Expo Router, NativeWind) · SQLite lokal (`expo-sqlite`)
+- **Platform target**: Mobile (Expo Go), berjalan tanpa internet dan tanpa backend
 
 ---
 
 ## 1. Executive Summary
 
 **Problem Statement**
-Toko kecil mencatat penjualan harian secara manual (buku/Excel), sehingga total omzet mudah salah, stok tidak ketahuan habis, dan butuh waktu lama untuk tahu penjualan hari ini.
+Toko kecil mencatat penjualan harian secara manual (buku/Excel), sehingga total omzet mudah salah, stok tidak diketahui, dan perlu waktu lama untuk melihat penjualan hari ini. Aplikasi yang bergantung pada akun atau koneksi internet juga tidak sesuai untuk toko yang ingin beroperasi sepenuhnya offline.
 
 **Proposed Solution**
-Aplikasi kasir mobile: pilih produk → masukkan keranjang → total otomatis → selesaikan transaksi (dengan pembayaran tunai + kembalian), stok berkurang otomatis, laporan omzet harian, dan data tersimpan lokal lebih dulu lalu tersinkron ke server (offline-first).
+Aplikasi kasir mobile yang seluruh datanya disimpan di perangkat. Pengguna memasukkan nama toko saat pertama kali membuka aplikasi, lalu memilih produk, memasukkan barang ke keranjang, menerima pembayaran tunai, dan melihat kembalian. Stok serta laporan diperbarui dari transaksi lokal. Tidak ada email, password, akun daring, API, server, atau sinkronisasi.
 
 **Success Criteria**
 
-| # | KPI | Target |
-|---|-----|--------|
-| 1 | Satu transaksi dari layar awal sampai selesai | ≤ 20 detik / ≤ 4 ketukan |
-| 2 | Penyimpanan transaksi lokal (offline) | < 100 ms, tidak ada data hilang setelah app kill |
-| 3 | Sinkronisasi ke server setelah online | ≥ 99% transaksi tersinkron tanpa duplikat, < 10 s setelah koneksi tersedia |
-| 4 | Akurasi laporan harian vs jumlah transaksi lokal | 100% (total omzet = jumlah seluruh transaksi hari itu) |
-| 5 | Transaksi dapat dilakukan tanpa koneksi internet | Ya — seluruh alur jual-beli tetap jalan offline |
+| #   | KPI                                           | Target                                                                            |
+| --- | --------------------------------------------- | --------------------------------------------------------------------------------- |
+| 1   | Satu transaksi dari layar awal sampai selesai | ≤ 20 detik / ≤ 4 ketukan                                                          |
+| 2   | Penyimpanan transaksi lokal                   | < 100 ms; data tetap ada setelah aplikasi ditutup atau perangkat dinyalakan ulang |
+| 3   | Proses penyiapan toko                         | Pengguna dapat masuk dengan mengisi nama toko saja; tidak membutuhkan internet    |
+| 4   | Akurasi laporan harian                        | 100% (omzet sama dengan jumlah transaksi lokal pada tanggal tersebut)             |
+| 5   | Operasional tanpa koneksi internet            | Semua fitur MVP berfungsi tanpa internet dan tidak mengirim data ke server        |
 
 ---
 
@@ -32,71 +32,87 @@ Aplikasi kasir mobile: pilih produk → masukkan keranjang → total otomatis �
 
 - **Kasir (persona utama)** — staf toko yang melayani pembeli, butuh layar cepat dan sedikit ketukan, tidak boleh bingung saat antre.
 - **Pemilik toko** — ingin melihat omzet harian dan sisa stok tanpa membuka buku.
-- *(MVP hanya 1 role: **kasir/owner adalah user yang sama**. Multi-kasir = non-goal.)*
+- _(MVP hanya 1 pengguna/perangkat dan tidak memiliki role atau akun daring. Multi-kasir = non-goal.)_
 
 ### User Stories
 
-**US-1 — Kelola produk**
-> As a pemilik toku, I want to menambah/mengubah/menghapus produk (nama, harga, stok) so that saya tidak perlu menulis daftar harga manual.
+**US-0 — Masuk dengan nama toko**
+
+> Sebagai pemilik toko, saya ingin memasukkan nama toko tanpa email atau password agar dapat langsung menggunakan aplikasi secara offline.
 
 Acceptance Criteria:
-- [ ] Tambah produk wajib punya nama & harga (harga > 0); stok opsional (boleh kosong = tidak dilacak).
-- [ ] Edit & hapus produk tersedia; hapus produk yang pernah terjual tidak menghapus riwayat transaksi.
-- [ ] Input divalidasi dengan shared zod schema; pesan error muncul di layar.
-- [ ] Produk tampil urut nama, dengan pencarian cepat (filter lokal).
+
+- [ ] Pada penggunaan pertama, layar masuk meminta nama toko saja; nama wajib diisi dan divalidasi.
+- [ ] Nama toko disimpan di perangkat dan tetap tersedia setelah aplikasi ditutup atau perangkat dinyalakan ulang.
+- [ ] Setelah penyiapan pertama, aplikasi membuka layar kasir tanpa meminta kredensial lagi.
+- [ ] Nama toko dapat dilihat dan diubah dari pengaturan lokal.
+- [ ] Nama toko hanya label lokal, bukan autentikasi atau perlindungan akses. MVP tidak menyediakan akun, sesi, atau pemulihan akun.
+
+**US-1 — Kelola produk**
+
+> Sebagai pemilik toko, saya ingin menambah, mengubah, dan menghapus produk (nama, harga, stok) agar tidak perlu menulis daftar harga manual.
+
+Acceptance Criteria:
+
+- [ ] Tambah produk wajib punya nama dan harga (harga > 0); stok opsional (kosong berarti tidak dilacak).
+- [ ] Edit dan hapus produk tersedia; menghapus produk yang pernah terjual tidak menghapus riwayat transaksi.
+- [ ] Input divalidasi; pesan error muncul di layar.
+- [ ] Produk tampil urut nama, dengan pencarian cepat yang memfilter data lokal.
+- [ ] Data produk dibaca dan ditulis ke SQLite di perangkat.
 
 **US-2 — Buat transaksi (inti kasir)**
-> As a kasir, I want to memilih produk ke keranjang, mengatur jumlah, dan melihat total otomatis so that pembayaran cepat dan total tidak salah hitung.
+
+> Sebagai kasir, saya ingin memilih produk ke keranjang, mengatur jumlah, dan melihat total otomatis agar pembayaran cepat dan total tidak salah hitung.
 
 Acceptance Criteria:
+
 - [ ] Ketuk produk → masuk keranjang; ketuk lagi → jumlah +1; bisa atur jumlah (−/+) dan hapus baris.
 - [ ] Total = Σ (harga × jumlah), dihitung real-time, format rupiah benar (contoh: Rp12.500).
 - [ ] Tombol **Bayar** → input uang diterima → kembalian dihitung otomatis; uang < total ditolak.
-- [ ] Simpan transaksi: nomor struk unik, daftar item, total, uang dibayar, kembalian, timestamp, status sync.
-- [ ] Seluruh alur berfungsi tanpa internet (data disimpan lokal lebih dulu).
+- [ ] Simpan transaksi lokal dengan nomor struk unik, daftar item, total, uang dibayar, kembalian, dan timestamp.
+- [ ] Transaksi dan perubahan stok disimpan secara atomik di SQLite; sukses ditampilkan hanya setelah penyimpanan selesai.
+- [ ] Seluruh alur berfungsi tanpa internet.
 
 **US-3 — Stok otomatis**
-> As a pemilik, I want to stok berkurang saat jual so that saya tahu kapan barang habis.
+
+> Sebagai pemilik, saya ingin stok berkurang saat barang terjual agar tahu kapan barang habis.
 
 Acceptance Criteria:
+
 - [ ] Stok berkurang sesuai jumlah terjual saat transaksi disimpan.
-- [ ] Stok ≤ 0 ditandai "Habis" dan tidak bisa ditambahkan ke keranjang.
+- [ ] Stok ≤ 0 ditandai "Habis" dan produk tidak bisa ditambahkan ke keranjang.
 - [ ] Stok bisa diedit manual (restock) di layar produk.
 - [ ] Produk tanpa batas stok (tidak dilacak) tidak pernah ditandai habis.
 
 **US-4 — Laporan harian**
-> As a pemilik, I want to melihat omzet hari ini so that saya tahu penjualan tanpa menghitung manual.
+
+> Sebagai pemilik, saya ingin melihat omzet hari ini agar tahu penjualan tanpa menghitung manual.
 
 Acceptance Criteria:
-- [ ] Layar laporan menampilkan: total omzet hari ini, jumlah transaksi, produk terlaris hari itu.
-- [ ] Bisa pilih tanggal lain (riwayat per hari).
+
+- [ ] Layar laporan menampilkan total omzet hari ini, jumlah transaksi, dan produk terlaris hari itu.
+- [ ] Bisa memilih tanggal lain untuk melihat riwayat per hari.
 - [ ] Daftar transaksi hari itu bisa dibuka sampai detail item (struk digital).
-- [ ] Angka = jumlah seluruh transaksi tersimpan (lokal maupun sudah sync), tanpa duplikat.
-
-**US-5 — Sinkronisasi offline-first**
-> As a user, I want to transaksi tetap tersimpan saat sinyal hilang dan otomatis terkirim saat internet kembali so that tidak ada penjualan yang hilang.
-
-Acceptance Criteria:
-- [ ] Transaksi disimpan ke SQLite lokal dengan status `pending`.
-- [ ] Saat online, antar-kirim `pending` ke API; status berubah `synced` hanya setelah server mengakui.
-- [ ] Retry otomatis dengan backoff; gagal kirim tidak menghapus data lokal.
-- [ ] Server menolak duplikat (idempotent) berdasarkan UUID transaksi yang di-generate di client.
-- [ ] Indikator visibel: "menunggu sync (n)" / "tersinkron".
+- [ ] Semua angka dihitung dari transaksi yang tersimpan lokal, tanpa duplikat.
+- [ ] Laporan tetap dapat dibuka tanpa internet.
 
 ### Non-Goals (versi ini TIDAK dibangun)
 
-- Multi-kasir, role & permission terpisah (RBAC tersedia di starter, dipakai nanti).
+- Akun daring, autentikasi email/password, multi-kasir, dan role/permission.
+- Backend, API, database server, sinkronisasi, atau pengiriman data melalui jaringan.
+- Pemindahan atau sinkronisasi data antarperangkat.
+- Backup/restore cloud atau ekspor PDF/Excel; risiko kehilangan perangkat dan pemulihan data dicatat di bagian risiko.
 - Pembayaran non-tunai (QRIS, kartu, e-wallet).
 - Cetak struk via Bluetooth/printer fisik.
 - Diskon, pajak PPN, retur/refund, atau pembelian ke supplier (stok masuk manual saja).
 - Multi-toko / multi-gudang.
-- Ekspor PDF/Excel & pembukuan akuntansi.
+- Pembukuan akuntansi.
 
 ---
 
 ## 3. AI System Requirements
 
-**Tidak ada komponen AI di MVP.** (Jika nanti ditambahkan — misal klasifikasi kategori produk otomatis — akan didokumentasikan terpisah.)
+**Tidak ada komponen AI di MVP.** Jika nanti ditambahkan—misalnya klasifikasi kategori produk otomatis—akan didokumentasikan terpisah.
 
 ---
 
@@ -107,65 +123,60 @@ Acceptance Criteria:
 ```
 ┌──────────────────── Mobile (Expo SDK 58) ────────────────────┐
 │  Expo Router screens                                         │
-│    ├─ (auth) masuk/daftar  → Better Auth expoClient          │
+│    ├─ Penyiapan lokal: masukkan nama toko                    │
 │    ├─ Kasir (produk + keranjang + bayar)                      │
 │    ├─ Produk (CRUD + stok)                                    │
 │    └─ Laporan (harian + detail transaksi)                     │
-│  TanStack Query hooks ←→ apiFetch (cookie + expo-origin)     │
-│  SQLite lokal (expo-sqlite): products cache, transactions,    │
-│      cart draft, sync queue (status pending/synced)            │
-└───────────────────────────┬──────────────────────────────────┘
-                            │ HTTPS + Cookie session (saat online)
-┌───────────────────────────▼──────────────────────────────────┐
-│  Express 5 API                                               │
-│    requireAuth → requireTrustedOrigin → jsonBody             │
-│    routes/ → services/ (Drizzle/PostgreSQL)                   │
-│    Tabel: users (Better Auth), products, transactions,        │
-│           transaction_items                                   │
-│    Endpoint idempoten: POST /api/transactions/sync            │
-└───────────────────────────────────────────────────────────────┘
+│  SQLite lokal (expo-sqlite): profil toko, produk, transaksi, │
+│      item transaksi, dan draft keranjang                      │
+│  Tidak ada API client, auth daring, atau proses sinkronisasi │
+└──────────────────────────────────────────────────────────────┘
 ```
 
-**Prinsip offline-first (keputusan arsitektur):**
-- **SQLite lokal adalah sumber kebenaran saat menulis.** Kasir selalu menulis ke SQLite dulu; UI membaca dari SQLite. Server adalah replica yang di-sync — bukan sebaliknya.
-- Baca data produk boleh dari cache SQLite (di-refresh dari API saat online).
-- Konflik: MVP memakai **last-write-wins untuk produk** dan **append-only untuk transaksi** (transaksi tidak pernah diedit, sehingga tidak ada konflik sync).
+**Prinsip lokal penuh (keputusan arsitektur):**
+
+- SQLite di perangkat adalah satu-satunya sumber kebenaran untuk profil toko, produk, draft keranjang, transaksi, stok, dan laporan.
+- Semua alur MVP—termasuk penyiapan, kasir, pengelolaan produk, dan laporan—tidak bergantung pada koneksi internet.
+- Aplikasi tidak mengirim atau menerima data bisnis melalui jaringan. Tidak ada server sebagai sumber data atau replika.
+- MVP menargetkan satu perangkat aktif. Tidak ada resolusi konflik lintas perangkat.
 
 ### Integration Points
 
-| Bagian | Detail |
-|--------|--------|
-| Auth | Better Auth + plugin `expo()` (sudah ada di starter); sesi disimpan di SecureStore |
-| API contract | Zod validators di `packages/shared` dipakai API **dan** form mobile |
-| Sync endpoint | `POST /api/transactions/sync` menerima `{ transactions: [...] }`; setiap transaksi memakai UUID client sebagai `id`; server membalas `{ data: { accepted: [], duplicates: [] } }` |
-| Produk | `GET/POST/PATCH/DELETE /api/products` — saat online, server menimpa cache lokal |
-| Laporan | `GET /api/reports/daily?date=YYYY-MM-DD` (server) + perhitungan lokal dari SQLite (offline) |
+| Bagian         | Detail                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| Identitas toko | Nama toko disimpan lokal; tidak ada Better Auth, akun, sesi server, email, atau password |
+| Penyimpanan    | SQLite melalui `expo-sqlite`; semua data aplikasi berada di perangkat                    |
+| Validasi       | Validasi input dilakukan di aplikasi sebelum data ditulis ke SQLite                      |
+| Laporan        | Dihitung dari transaksi lokal berdasarkan tanggal yang dipilih                           |
+| Jaringan       | Tidak ada endpoint atau integrasi jaringan dalam MVP                                     |
 
-### Data Model (PostgreSQL, via Drizzle)
+### Data Model (SQLite lokal)
 
 ```
-products      id(uuid) · name · price(int, rupiah) · stock(int|null) · active · timestamps
-transactions  id(uuid, dari client) · no_receipt · total · amount_paid · change ·
-              status(synced) · sold_at(timestamptz) · user_id · timestamps
-transaction_items  id · transaction_id · product_id · product_name(snapshot) ·
-              price(snapshot) · qty
+store_profile  id · store_name · created_at · updated_at
+products       id · name · price(int, rupiah) · stock(int|null) · active · created_at · updated_at
+transactions   id · no_receipt · total · amount_paid · change · sold_at · created_at
+transaction_items  id · transaction_id · product_id · product_name(snapshot) · price(snapshot) · qty
+cart_items     id · product_id · qty
 ```
 
-> `product_name`/`price` di-snapshot agar riwayat struk tidak berubah walau produk diedit.
+> `product_name` dan `price` disimpan sebagai snapshot agar riwayat struk tidak berubah saat produk diedit atau dihapus. ID transaksi dan nomor struk dibuat unik di perangkat.
 
 ### Security & Privacy
 
-- Semua endpoint produk/laporan/transaksi dibalik `requireAuth` + `requireTrustedOrigin` (aturan starter).
-- Kepemilikan: MVP toko-kecil = **satu akun toko**; tetap filter `user_id` di SQL agar siap multi-user nanti.
-- Body divalidasi zod sebelum service jalan; nominal uang disimpan sebagai integer rupiah (bukan float).
-- SQLite lokal berisi data bisnis — tidak ada secret di dalamnya; secret tetap di server.
+- Nama toko bukan kredensial dan tidak mengamankan aplikasi dari orang yang memiliki akses ke perangkat.
+- Tidak ada server, endpoint, cookie sesi, atau pengiriman data bisnis ke jaringan.
+- Semua data bisnis tersimpan lokal di perangkat. Akses dan perlindungan data mengikuti keamanan perangkat dan sistem operasi.
+- Validasi input tetap dilakukan sebelum menulis data; nominal uang disimpan sebagai integer rupiah, bukan float.
+- Penghapusan aplikasi, kerusakan, atau kehilangan perangkat dapat menyebabkan data tidak dapat dipulihkan karena backup/restore tidak termasuk MVP.
 
 ### Mobile Notes
 
-- Layar baru didaftarkan di `src/app/_layout.tsx`; kode fitur di `src/features/kasir/`, `src/features/products/`, `src/features/reports/` (api → queries → hooks).
-- `expo-sqlite` di-install via `npx expo install expo-sqlite` (tersedia di Expo Go).
-- TanStack Query hanya untuk sinkronisasi jaringan; **state keranjang & data kasir dibaca dari SQLite**, bukan dari cache Query, agar aman setelah app restart.
-- Keranjang aktif disimpan sebagai draft lokal; checkout menghapus draft hanya setelah transaksi berhasil tersimpan.
+- Layar didaftarkan di `apps/mobile/src/app/_layout.tsx`; kode fitur berada di `apps/mobile/src/features/kasir/`, `products/`, dan `reports/` mengikuti struktur proyek yang ada.
+- `expo-sqlite` digunakan untuk penyimpanan persisten lokal.
+- Data produk, keranjang, transaksi, dan laporan dibaca dari SQLite, bukan dari cache jaringan.
+- Keranjang aktif disimpan sebagai draft lokal; checkout menghapus draft hanya setelah transaksi dan perubahan stok berhasil disimpan dalam satu transaksi SQLite.
+- TanStack Query, `apiFetch`, Better Auth, dan fitur sync tidak digunakan untuk alur MVP ini.
 
 ---
 
@@ -173,31 +184,29 @@ transaction_items  id · transaction_id · product_id · product_name(snapshot) 
 
 ### Phased Rollout
 
-| Fase | Isi | Keterangan |
-|------|-----|-----------|
-| **MVP (Fase 1)** | Auth, CRUD produk, alur kasir + bayar, stok, SQLite lokal, laporan harian **dari data lokal** | Aplikasi sudah berguna **penuh offline**; sync manual/di belakang layar |
-| **v1.1** | Sync otomatis ke API (antrean + idempotensi), indikator status sync, laporan dari server | Menyatukan data ke PostgreSQL |
-| **v2.0** | Multi-kasir (RBAC starter), laporan lebih kaya (periode, produk terlaris), backup ekspor | Setelah MVP dipakai nyata |
-
-> MVP yang diminta pengguna (offline-first) memang bisa berdiri tanpa server sync — sync diletakkan di v1.1 agar risiko besar tidak menumpuk di awal. Jika untuk tugas kuliah dan sync wajib ada, geser bagian sync ke Fase 1.
+| Fase                          | Isi                                                                                            | Keterangan                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **MVP (Fase 1)**              | Penyiapan nama toko lokal, CRUD produk, alur kasir + bayar, stok, SQLite lokal, laporan harian | Bisa digunakan penuh tanpa internet; satu perangkat; tidak ada akun atau server |
+| **v1.1 (belum direncanakan)** | Backup/restore atau ekspor data lokal                                                          | Dipertimbangkan setelah kebutuhan pemulihan data dikonfirmasi                   |
+| **v2.0 (belum direncanakan)** | Multi-perangkat atau sinkronisasi opsional                                                     | Perubahan arah dari lokal penuh; perlu keputusan dan PRD terpisah               |
 
 ### Technical Risks
 
-| Risiko | Dampak | Mitigasi |
-|--------|--------|----------|
-| Konflik sync (2 perangkat menulis produk sama) | Data produk tidak konsisten | Last-write-wins + `updatedAt`; MVP asumsikan 1 perangkat utama |
-| Duplikat transaksi saat retry | Omzet dobel | UUID dari client + cek idempoten di server |
-| Data hilang saat app di-kill saat transaksi | Penjualan hilang | Tulis SQLite dalam 1 transaksi SQLite (`withExclusiveTransaction`), hanya setelah commit tampilkan sukses |
-| Offline-first menambah kompleksitas (SQL di sisi klien) | Waktu dev lebih lama | Fase 1 tanpa sync; API kontrak sudah disiapkan sejak awal |
-| Uang dalam float → salah hitung | Kembalian meleset | Integer rupiah di DB & API |
+| Risiko                                         | Dampak                                                  | Mitigasi                                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Perangkat hilang, rusak, atau aplikasi dihapus | Data toko dan riwayat transaksi dapat hilang permanen   | Jelaskan bahwa MVP hanya menyimpan data pada perangkat; backup/restore ditunda dan perlu dirancang sebelum penggunaan dengan data penting |
+| Aplikasi ditutup saat checkout                 | Transaksi atau stok dapat tidak konsisten               | Simpan transaksi, item, dan perubahan stok secara atomik dalam transaksi SQLite; tampilkan sukses setelah commit                          |
+| Beberapa perangkat mengelola toko yang sama    | Data tiap perangkat berbeda dan tidak dapat digabungkan | Batasi MVP pada satu perangkat; multi-perangkat bukan bagian dari versi ini                                                               |
+| Uang disimpan sebagai float                    | Total atau kembalian meleset                            | Simpan nominal sebagai integer rupiah                                                                                                     |
 
 ### Testing (definition of done)
 
-- Unit: kalkulasi total/kembalian (integer), validasi zod, logika stok.
-- API test: endpoint transaksi idempoten (kirim 2× = 1 baris).
-- Manual/E2E (Maestro): alur kasir utama — pilih produk → bayar → stok berkurang → laporan hari itu benar.
-- Uji offline Android: aktifkan airplane mode → transaksi tetap tersimpan → app di-restart → laporan lokal dan status pending tetap ada; flow tersedia di `apps/mobile/.maestro/kasir.yaml`. Pada iOS, verifikasi langkah offline secara manual karena simulator tidak mendukung airplane mode melalui Maestro.
+- Unit: kalkulasi total/kembalian (integer), validasi input, logika stok, dan perhitungan laporan.
+- Uji penyimpanan lokal: data nama toko, produk, draft keranjang, dan transaksi tetap tersedia setelah aplikasi dimulai ulang.
+- Manual/E2E (Maestro): masukkan nama toko → tambah produk → pilih produk → bayar → stok berkurang → laporan hari itu benar.
+- Uji offline Android: aktifkan airplane mode → jalankan alur kasir → tutup dan buka ulang aplikasi → verifikasi data dan laporan tetap tersedia. Pada iOS, verifikasi langkah offline secara manual karena simulator tidak mendukung airplane mode melalui Maestro.
+- Verifikasi bahwa alur MVP tidak membutuhkan server, autentikasi daring, atau koneksi jaringan.
 
 ---
 
-*PRD ini mengikuti skema: Executive Summary · UX & Functionality · AI Requirements · Technical Specifications · Risks & Roadmap.*
+_PRD ini mengikuti skema: Executive Summary · UX & Functionality · AI Requirements · Technical Specifications · Risks & Roadmap._

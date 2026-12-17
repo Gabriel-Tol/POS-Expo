@@ -23,10 +23,7 @@ function receiptNo(date: Date): string {
 
 // Writes the sale and the stock decrements in one SQLite transaction: either
 // everything is saved or nothing is. SQLite is the source of truth (Fase 1).
-export async function saveTransaction(
-  input: CheckoutInput,
-  userId: string | null = null,
-): Promise<Receipt> {
+export async function saveTransaction(input: CheckoutInput): Promise<Receipt> {
   const parsed = checkoutSchema.parse(input);
   const total = parsed.lines.reduce(
     (sum, line) => sum + line.price * line.qty,
@@ -60,9 +57,8 @@ export async function saveTransaction(
       }
     }
     await txn.runAsync(
-      "INSERT INTO transactions (id, user_id, no_receipt, total, amount_paid, change, sold_at, created_at, sync_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
+      "INSERT INTO transactions (id, no_receipt, total, amount_paid, change, sold_at, created_at, sync_status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')",
       id,
-      userId,
       noReceipt,
       total,
       parsed.amountPaid,
@@ -81,9 +77,7 @@ export async function saveTransaction(
         line.qty,
       );
     }
-    if (userId) {
-      await txn.runAsync("DELETE FROM cart_draft WHERE user_id = ?", userId);
-    }
+    await txn.runAsync("DELETE FROM cart_draft");
   });
 
   return {
