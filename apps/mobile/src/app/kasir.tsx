@@ -1,11 +1,5 @@
-import { useState } from "react";
-import {
-  FlatList,
-  Modal,
-  Pressable,
-  ScrollView,
-  View,
-} from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { FlatList, Modal, Pressable, ScrollView, View } from "react-native";
 import { Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react-native";
 import { ListState } from "@/components/list-state";
 import { Button } from "@/components/ui/button";
@@ -28,42 +22,131 @@ import {
   type CartProduct,
 } from "@/features/kasir/cart";
 import { useCheckout } from "@/features/kasir/hooks";
+import {
+  enqueueCartDraftWrite,
+  readCartDraft,
+  writeCartDraft,
+} from "@/features/kasir/cart-store";
 import type { Receipt } from "@/features/kasir/store";
 import { useProducts } from "@/features/products/hooks";
 import type { Product } from "@/features/products/store";
+import { authClient } from "@/lib/auth-client";
 import { localError } from "@/lib/error";
 import { formatRupiah, parseAmount } from "@/lib/money";
 
 export default function KasirScreen() {
   const [search, setSearch] = useState("");
-  const [cart, setCart] = useState<CartLine[]>([]);
+  const { data: session } = authClient.useSession();
+  const userId = session?.user.id ?? null;
+  const [cartState, setCartState] = useState<{
+    userId: string | null;
+    lines: CartLine[];
+    ready: boolean;
+  }>({ userId: null, lines: [], ready: false });
+  const cart = cartState.userId === userId ? cartState.lines : [];
+  const cartReady = cartState.userId === userId && cartState.ready;
+  const [cartLoadError, setCartLoadError] = useState<{
+    userId: string;
+    error: unknown;
+  } | null>(null);
+  const [draftError, setDraftError] = useState<unknown>(null);
+  const draftErrorRef = useRef<unknown>(null);
+  const cartRef = useRef<CartLine[]>([]);
+  const writeQueue = useRef(Promise.resolve());
   const [payOpen, setPayOpen] = useState(false);
   const [amountPaid, setAmountPaid] = useState("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const products = useProducts(search);
   const checkout = useCheckout();
 
+  useEffect(() => {
+    let active = true;
+    cartRef.current = [];
+    if (!userId) return;
+
+    void readCartDraft(userId)
+      .then((draft) => {
+        if (!active) return;
+        cartRef.current = draft;
+        setCartState({ userId, lines: draft, ready: true });
+        setCartLoadError(null);
+        draftErrorRef.current = null;
+        setDraftError(null);
+      })
+      .catch((error: unknown) => {
+        if (active) setCartLoadError({ userId, error });
+      })
+      .finally(() => {
+        if (active) {
+          setCartState((state) =>
+            state.userId === userId ? { ...state, ready: true } : state,
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  function updateCart(update: (lines: CartLine[]) => CartLine[]) {
+    if (
+      !cartReady ||
+      (cartLoadError?.userId === userId && cartLoadError) ||
+      checkout.isPending
+    )
+      return;
+    const next = update(cartRef.current);
+    cartRef.current = next;
+    setCartState({ userId, lines: next, ready: true });
+    writeQueue.current = enqueueCartDraftWrite(writeQueue.current, () =>
+      userId ? writeCartDraft(userId, next) : Promise.resolve(),
+    ).then(
+      () => {
+        draftErrorRef.current = null;
+        setDraftError(null);
+      },
+      (error: unknown) => {
+        draftErrorRef.current = error;
+        setDraftError(error);
+      },
+    );
+  }
+
   const total = cartTotal(cart);
   const paid = parseAmount(amountPaid);
   const payError = checkoutError(cart, paid);
 
   function add(product: CartProduct) {
-    setCart((lines) => addLine(lines, product));
+    if (!cartReady) return;
+    updateCart((lines) => addLine(lines, product));
   }
 
   async function pay() {
-    if (payError || checkout.isPending) return;
+    if (
+      payError ||
+      checkout.isPending ||
+      !cartReady ||
+      (cartLoadError?.userId === userId && cartLoadError) ||
+      draftError
+    )
+      return;
     try {
+      await writeQueue.current;
+      if (draftErrorRef.current) {
+        setDraftError(draftErrorRef.current);
+        return;
+      }
       const saved = await checkout.mutateAsync({
         amountPaid: paid,
         lines: toCheckoutLines(cart),
       });
-      setCart([]);
+      cartRef.current = [];
+      setCartState({ userId, lines: [], ready: true });
       setAmountPaid("");
       setPayOpen(false);
       setReceipt(saved);
-    } catch {
-      // The modal's error state renders below.
+    } catch (error: unknown) {
+      if (error !== checkout.error) setDraftError(error);
     }
   }
 
@@ -109,15 +192,26 @@ export default function KasirScreen() {
       <View className="flex-row items-center justify-between gap-4 border-t border-border bg-card px-6 py-4">
         <View>
           <Text className="text-xs text-muted-foreground">
-            {cartCount(cart)} item
+            {cartLoadError?.userId === userId
+              ? "Keranjang gagal dimuat. Tutup lalu buka layar lagi."
+              : cartReady
+                ? `${cartCount(cart)} item`
+                : "Memuat keranjang…"}
           </Text>
-          <Text className="text-lg font-semibold text-primary" testID="cart-total">
+          <Text
+            className="text-lg font-semibold text-primary"
+            testID="cart-total"
+          >
             {formatRupiah(total)}
           </Text>
         </View>
         <Button
           testID="open-pay"
-          disabled={cart.length === 0}
+          disabled={
+            !cartReady ||
+            (cartLoadError?.userId === userId && Boolean(cartLoadError)) ||
+            cart.length === 0
+          }
           onPress={() => {
             checkout.reset();
             setPayOpen(true);
@@ -177,7 +271,7 @@ export default function KasirScreen() {
                         size="icon"
                         aria-label={`Kurangi ${line.name}`}
                         onPress={() =>
-                          setCart((lines) =>
+                          updateCart((lines) =>
                             setQty(lines, line.productId, line.qty - 1),
                           )
                         }
@@ -194,11 +288,9 @@ export default function KasirScreen() {
                         variant="outline"
                         size="icon"
                         aria-label={`Tambah ${line.name}`}
-                        disabled={
-                          line.stock !== null && line.qty >= line.stock
-                        }
+                        disabled={line.stock !== null && line.qty >= line.stock}
                         onPress={() =>
-                          setCart((lines) =>
+                          updateCart((lines) =>
                             setQty(lines, line.productId, line.qty + 1),
                           )
                         }
@@ -210,7 +302,9 @@ export default function KasirScreen() {
                         size="icon"
                         aria-label={`Hapus ${line.name} dari keranjang`}
                         onPress={() =>
-                          setCart((lines) => removeLine(lines, line.productId))
+                          updateCart((lines) =>
+                            removeLine(lines, line.productId),
+                          )
                         }
                       >
                         <Icon as={Trash2} size={14} />
@@ -233,7 +327,9 @@ export default function KasirScreen() {
                   aria-labelledby="pay-amount-label"
                   testID="pay-amount"
                   value={amountPaid}
-                  onChangeText={(text) => setAmountPaid(text.replace(/\D/g, ""))}
+                  onChangeText={(text) =>
+                    setAmountPaid(text.replace(/\D/g, ""))
+                  }
                   keyboardType="number-pad"
                   placeholder="Contoh: 50000"
                 />
@@ -241,29 +337,36 @@ export default function KasirScreen() {
 
               <View className="flex-row items-center justify-between">
                 <Text className="text-muted-foreground">Kembalian</Text>
-                <Text
-                  className="text-base font-semibold"
-                  testID="pay-change"
-                >
+                <Text className="text-base font-semibold" testID="pay-change">
                   {paid >= total ? formatRupiah(changeDue(total, paid)) : "—"}
                 </Text>
               </View>
 
-              {checkout.error || (cart.length > 0 && paid > 0 && payError) ? (
+              {draftError ||
+              checkout.error ||
+              (cart.length > 0 && paid > 0 && payError) ? (
                 <Text
                   role="alert"
                   className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm leading-6 text-destructive"
                 >
-                  {checkout.error
-                    ? localError(checkout.error)
-                    : checkoutError(cart, paid)}
+                  {draftError
+                    ? localError(draftError)
+                    : checkout.error
+                      ? localError(checkout.error)
+                      : checkoutError(cart, paid)}
                 </Text>
               ) : null}
 
               <Button
                 testID="pay-submit"
                 size="lg"
-                disabled={Boolean(payError) || checkout.isPending}
+                disabled={
+                  Boolean(payError || draftError) ||
+                  (cartLoadError?.userId === userId &&
+                    Boolean(cartLoadError)) ||
+                  checkout.isPending ||
+                  !cartReady
+                }
                 onPress={() => void pay()}
               >
                 <Text>
@@ -315,14 +418,15 @@ export default function KasirScreen() {
                     label="Diterima"
                     value={formatRupiah(receipt.amountPaid)}
                   />
-                  <Row
-                    label="Kembalian"
-                    value={formatRupiah(receipt.change)}
-                  />
+                  <Row label="Kembalian" value={formatRupiah(receipt.change)} />
                 </View>
               </>
             ) : null}
-            <Button size="lg" testID="receipt-close" onPress={() => setReceipt(null)}>
+            <Button
+              size="lg"
+              testID="receipt-close"
+              onPress={() => setReceipt(null)}
+            >
               <Text>Selesai</Text>
             </Button>
           </View>

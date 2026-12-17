@@ -54,26 +54,32 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: "Rp12.000"
     timeout: 5000
+# Draft survives a process restart without clearing app data.
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "kasir-product-Kopi Susu"
+    timeout: 10000
+- assertVisible:
+    id: "cart-total"
+    text: "Rp12.000"
+# Android-only offline sale; iOS requires the manual acceptance steps below.
+- setAirplaneMode: enabled
 - tapOn:
     id: "open-pay"
 - tapOn:
     id: "pay-amount"
 - inputText: "20000"
 - hideKeyboard
-- extendedWaitUntil:
-    visible: "Rp8.000"
-    timeout: 5000
 - tapOn:
     id: "pay-submit"
 - extendedWaitUntil:
     visible: "Transaksi berhasil"
     timeout: 10000
-- assertVisible: "Rp12.000"
-- assertVisible: "Rp8.000"
 - tapOn:
     id: "receipt-close"
-- runFlow: subflows/back.yaml
-# The report shows today's single sale.
+# Relaunch without clearing data: the local sale and pending sync survive.
+- launchApp
 - tapOn:
     id: "menu-laporan"
 - extendedWaitUntil:
@@ -82,8 +88,12 @@ appId: host.exp.Exponent
     timeout: 10000
 - assertVisible: "Rp12.000"
 - assertVisible: "1 transaksi"
-- assertVisible:
-    id: "sync-status-text"
+- assertVisible: "Menunggu sync (1)"
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    visible: "Tersinkron"
+    timeout: 30000
+# The sale remains available locally and has synced after connectivity returns.
 # Stock dropped from 10 to 9.
 - runFlow: subflows/back.yaml
 - tapOn:

@@ -1,4 +1,7 @@
-import { checkoutSchema, type CheckoutInput } from "@starter/shared/validators/products";
+import {
+  checkoutSchema,
+  type CheckoutInput,
+} from "@starter/shared/validators/products";
 import { getDb } from "@/lib/db";
 import { newId } from "@/lib/id";
 
@@ -25,7 +28,10 @@ export async function saveTransaction(
   userId: string | null = null,
 ): Promise<Receipt> {
   const parsed = checkoutSchema.parse(input);
-  const total = parsed.lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+  const total = parsed.lines.reduce(
+    (sum, line) => sum + line.price * line.qty,
+    0,
+  );
   if (parsed.amountPaid < total)
     throw new Error("Uang diterima kurang dari total.");
 
@@ -74,6 +80,9 @@ export async function saveTransaction(
         line.price,
         line.qty,
       );
+    }
+    if (userId) {
+      await txn.runAsync("DELETE FROM cart_draft WHERE user_id = ?", userId);
     }
   });
 

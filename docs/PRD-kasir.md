@@ -113,7 +113,7 @@ Acceptance Criteria:
 │    └─ Laporan (harian + detail transaksi)                     │
 │  TanStack Query hooks ←→ apiFetch (cookie + expo-origin)     │
 │  SQLite lokal (expo-sqlite): products cache, transactions,    │
-│      sync queue (status pending/synced)                       │
+│      cart draft, sync queue (status pending/synced)            │
 └───────────────────────────┬──────────────────────────────────┘
                             │ HTTPS + Cookie session (saat online)
 ┌───────────────────────────▼──────────────────────────────────┐
@@ -122,7 +122,7 @@ Acceptance Criteria:
 │    routes/ → services/ (Drizzle/PostgreSQL)                   │
 │    Tabel: users (Better Auth), products, transactions,        │
 │           transaction_items                                   │
-│    Endpoint idempoten: POST /transactions (client UUID)       │
+│    Endpoint idempoten: POST /api/transactions/sync            │
 └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -137,7 +137,7 @@ Acceptance Criteria:
 |--------|--------|
 | Auth | Better Auth + plugin `expo()` (sudah ada di starter); sesi disimpan di SecureStore |
 | API contract | Zod validators di `packages/shared` dipakai API **dan** form mobile |
-| Sync endpoint | `POST /api/transactions` menerima array transaksi, `idempotencyKey = transaction.uuid`; server balas `{accepted: [], duplicates: []}` |
+| Sync endpoint | `POST /api/transactions/sync` menerima `{ transactions: [...] }`; setiap transaksi memakai UUID client sebagai `id`; server membalas `{ data: { accepted: [], duplicates: [] } }` |
 | Produk | `GET/POST/PATCH/DELETE /api/products` — saat online, server menimpa cache lokal |
 | Laporan | `GET /api/reports/daily?date=YYYY-MM-DD` (server) + perhitungan lokal dari SQLite (offline) |
 
@@ -165,6 +165,7 @@ transaction_items  id · transaction_id · product_id · product_name(snapshot) 
 - Layar baru didaftarkan di `src/app/_layout.tsx`; kode fitur di `src/features/kasir/`, `src/features/products/`, `src/features/reports/` (api → queries → hooks).
 - `expo-sqlite` di-install via `npx expo install expo-sqlite` (tersedia di Expo Go).
 - TanStack Query hanya untuk sinkronisasi jaringan; **state keranjang & data kasir dibaca dari SQLite**, bukan dari cache Query, agar aman setelah app restart.
+- Keranjang aktif disimpan sebagai draft lokal; checkout menghapus draft hanya setelah transaksi berhasil tersimpan.
 
 ---
 
@@ -195,7 +196,7 @@ transaction_items  id · transaction_id · product_id · product_name(snapshot) 
 - Unit: kalkulasi total/kembalian (integer), validasi zod, logika stok.
 - API test: endpoint transaksi idempoten (kirim 2× = 1 baris).
 - Manual/E2E (Maestro): alur kasir utama — pilih produk → bayar → stok berkurang → laporan hari itu benar.
-- Uji offline: aktifkan airplane mode → transaksi tetap tersimpan → app di-restart → data masih ada.
+- Uji offline Android: aktifkan airplane mode → transaksi tetap tersimpan → app di-restart → laporan lokal dan status pending tetap ada; flow tersedia di `apps/mobile/.maestro/kasir.yaml`. Pada iOS, verifikasi langkah offline secara manual karena simulator tidak mendukung airplane mode melalui Maestro.
 
 ---
 

@@ -29,7 +29,7 @@ function fakeMigrationDb(initialVersion: number) {
 }
 
 describe("migrateDb", () => {
-  it("runs v1, v2, and v3 migrations sequentially from user_version 0", async () => {
+  it("runs v1 through v4 migrations sequentially from user_version 0", async () => {
     const { db, executed } = fakeMigrationDb(0);
     await migrateDb(db);
     const joined = executed.join("\n");
@@ -39,9 +39,11 @@ describe("migrateDb", () => {
     expect(joined).toContain("ADD COLUMN user_id");
     expect(joined).toContain("ALTER TABLE products ADD COLUMN deleted_at");
     expect(joined).toContain("PRAGMA user_version = 3");
+    expect(joined).toContain("CREATE TABLE cart_draft");
+    expect(joined).toContain("PRAGMA user_version = 4");
   });
 
-  it("upgrades existing v1 database to v3 without recreating tables", async () => {
+  it("upgrades existing v1 database to v4 without recreating tables", async () => {
     const { db, executed } = fakeMigrationDb(1);
     await migrateDb(db);
     const joined = executed.join("\n");
@@ -50,20 +52,22 @@ describe("migrateDb", () => {
     expect(joined).toContain("ADD COLUMN user_id");
     expect(joined).toContain("ALTER TABLE products ADD COLUMN sync_status");
     expect(joined).toContain("ALTER TABLE products ADD COLUMN deleted_at");
-    expect(joined).toContain("PRAGMA user_version = 3");
+    expect(joined).toContain("CREATE TABLE cart_draft");
+    expect(joined).toContain("PRAGMA user_version = 4");
   });
 
-  it("upgrades v2 database to v3 with product sync columns", async () => {
+  it("upgrades v2 database to v4", async () => {
     const { db, executed } = fakeMigrationDb(2);
     await migrateDb(db);
     const joined = executed.join("\n");
     expect(joined).toContain("ALTER TABLE products ADD COLUMN sync_status");
     expect(joined).toContain("ALTER TABLE products ADD COLUMN deleted_at");
-    expect(joined).toContain("PRAGMA user_version = 3");
+    expect(joined).toContain("CREATE TABLE cart_draft");
+    expect(joined).toContain("PRAGMA user_version = 4");
   });
 
-  it("does nothing when already at user_version 3", async () => {
-    const { db, executed } = fakeMigrationDb(3);
+  it("does nothing when already at user_version 4", async () => {
+    const { db, executed } = fakeMigrationDb(4);
     await migrateDb(db);
     expect(executed).toHaveLength(0);
   });
