@@ -54,6 +54,7 @@
 ### Task 1: Shared Period Validator, DTO & CSV Formatter (`packages/shared`)
 
 **Files:**
+
 - Modify: `packages/shared/src/validators/reports.ts`
 - Modify: `packages/shared/src/types/api.ts`
 - Create: `packages/shared/src/csv.ts`
@@ -61,6 +62,7 @@
 - Modify: `apps/api/src/test/reports-validator.test.ts`
 
 **Interfaces:**
+
 - Produces in `@starter/shared/validators/reports`:
   - `periodReportQuerySchema`
   - Type: `PeriodReportQueryInput` (`{ from: string; to: string; utcOffsetMinutes: number }`)
@@ -76,6 +78,7 @@
 - [ ] **Step 1: Write the failing unit tests in `apps/api/src/test/reports-validator.test.ts`**
 
 Add tests asserting:
+
 - `periodReportQuerySchema` accepts a 31-day or 93-day window with `utcOffsetMinutes: "420"` (coerced to `420`) and defaults `utcOffsetMinutes` to `0`.
 - `periodReportQuerySchema` rejects window `> 93` days, `from >= to`, `utcOffsetMinutes` outside `[-840, 840]`, and unknown keys.
 - `formatTransactionsCsv` outputs header `no_receipt,sold_at,total,amount_paid,change,items`, shifts `soldAt` by `utcOffsetMinutes` (`2026-12-13T18:00:00.000Z` at `+420` -> `2026-12-14 01:00`), formats items `"2x Kopi Susu (24000); 1x Teh (5000)"`, and escapes CSV formula injection (`=SUM(A1)`, `+1`, `-1`, `@cmd`, `\tfoo`) with a leading `'` inside RFC 4180 quotes when needed; `includeHeader = false` omits the header row.
@@ -109,11 +112,13 @@ git commit -m "feat(shared): add period report query schema, DTO, and safe CSV f
 ### Task 2: Period Summary & CSV Export API Endpoints (`apps/api`)
 
 **Files:**
+
 - Modify: `apps/api/src/services/reports.service.ts`
 - Modify: `apps/api/src/routes/reports.routes.ts`
 - Modify: `apps/api/src/test/reports.test.ts`
 
 **Interfaces:**
+
 - Consumes: `periodReportQuerySchema`, `PeriodReportQueryInput`, `PeriodReportDto`, `localDateKey`, `formatTransactionsCsv` (Task 1).
 - Produces:
   - `MAX_EXPORT_ROWS = 5000`
@@ -125,6 +130,7 @@ git commit -m "feat(shared): add period report query schema, DTO, and safe CSV f
 - [ ] **Step 1: Write the failing API integration tests in `apps/api/src/test/reports.test.ts`**
 
 Add tests for `/api/reports/summary` and `/api/reports/export`:
+
 - Unauthenticated requests to `/api/reports/summary` and `/api/reports/export` return `401 UNAUTHORIZED` with `no-store`.
 - Invalid query (`> 93` days, `utcOffsetMinutes: 900`, unknown key) returns `422 VALIDATION_ERROR`.
 - Empty window returns `{ data: { totalOmzet: 0, transactionCount: 0, averageTicket: 0, topProducts: [], dailyBreakdown: [] } }` and header-only CSV.
@@ -167,6 +173,7 @@ git commit -m "feat(api): add GET /api/reports/summary and /api/reports/export e
 ### Task 3: Mobile Period Math, SQLite Read, Offline Merge & CSV Export (`apps/mobile`)
 
 **Files:**
+
 - Modify: `apps/mobile/src/lib/api/client.ts`
 - Modify: `apps/mobile/src/features/reports/api.ts`
 - Modify: `apps/mobile/src/features/reports/report.ts`
@@ -177,6 +184,7 @@ git commit -m "feat(api): add GET /api/reports/summary and /api/reports/export e
 - Modify: `apps/mobile/src/test/report-store.test.ts`
 
 **Interfaces:**
+
 - Consumes: `PeriodReportDto` (`@starter/shared/types`), `localDateKey`, `formatTransactionsCsv`, `CsvTransactionRow` (`@starter/shared/csv`).
 - Produces:
   - `apiFetchText(path: string, opts?: ApiRequest): Promise<string>` (`@/lib/api/client`)
@@ -236,15 +244,18 @@ git commit -m "feat(mobile): add period report aggregation, offline merge, and C
 ### Task 4: Laporan Screen Period Tabs, Summary & Export Button (`apps/mobile`)
 
 **Files:**
+
 - Modify: `apps/mobile/src/app/laporan.tsx`
 - Create: `apps/mobile/src/test/laporan-screen.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `useDailyReport`, `usePeriodReport`, `exportPeriodReport` (`@/features/reports/hooks`), `PeriodMode`, `periodWindow` (`@/features/reports/report`).
 
 - [ ] **Step 1: Write the failing screen test in `apps/mobile/src/test/laporan-screen.test.tsx`**
 
 Test `LaporanScreen`:
+
 - Renders mode tabs `Harian`, `7 Hari`, `Bulan Ini` (defaults to `Harian`).
 - Pressing `7 Hari` renders period summary (`Total omzet`, `Rata-rata/transaksi`), `Top 10 Produk` (or `Paling laris`), `Rincian per hari`, and `Ekspor CSV` button.
 - Pressing `Ekspor CSV` calls `exportPeriodReport("week", "user-1")` and renders feedback banner when `{ ok: false, message }` or `{ ok: true, method: "copied" }` is returned.
@@ -263,6 +274,7 @@ Expected: FAIL (`7 Hari` tab / `Ekspor CSV` not rendered).
 - [ ] **Step 4: Run full verification**
 
 Run:
+
 - `pnpm --filter @starter/mobile test`
 - `pnpm lint`
 - `pnpm typecheck`

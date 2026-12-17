@@ -4,7 +4,11 @@ import { ProductForm } from "@/features/products/components/product-form";
 
 async function renderForm() {
   const onSubmit = jest.fn<
-    (input: { name: string; price: number; stock: number | null }) => Promise<void>
+    (input: {
+      name: string;
+      price: number;
+      stock: number | null;
+    }) => Promise<void>
   >(async () => {});
   await render(
     <ProductForm

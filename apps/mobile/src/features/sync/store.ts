@@ -22,7 +22,9 @@ type PendingItemRow = {
   qty: number;
 };
 
-export async function countPendingTransactions(userId: string): Promise<number> {
+export async function countPendingTransactions(
+  userId: string,
+): Promise<number> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ count: number }>(
     `SELECT COUNT(*) AS count

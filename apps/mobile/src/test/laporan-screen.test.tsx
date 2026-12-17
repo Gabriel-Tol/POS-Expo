@@ -13,7 +13,9 @@ const mockExportPeriodReport =
     (
       mode: "week" | "month",
       userId: string,
-    ) => Promise<{ ok: true; method: "shared" | "copied" } | { ok: false; message: string }>
+    ) => Promise<
+      { ok: true; method: "shared" | "copied" } | { ok: false; message: string }
+    >
   >();
 const mockExportAdminPeriodReport = jest.fn();
 
@@ -38,7 +40,8 @@ jest.mock("@/features/reports/hooks", () => ({
   useDailyReport: () => mockUseDailyReport(),
   usePeriodReport: (mode: "week" | "month") => mockUsePeriodReport(mode),
   useAdminDailyReport: () => mockUseAdminDailyReport(),
-  useAdminPeriodReport: (mode: "week" | "month") => mockUseAdminPeriodReport(mode),
+  useAdminPeriodReport: (mode: "week" | "month") =>
+    mockUseAdminPeriodReport(mode),
 }));
 jest.mock("@/features/reports/queries", () => ({
   exportPeriodReport: (mode: "week" | "month", userId: string) =>
@@ -85,7 +88,10 @@ describe("LaporanScreen", () => {
   it("switches to 7 Hari, renders period stats, and surfaces export feedback", async () => {
     mockExportPeriodReport
       .mockResolvedValueOnce({ ok: true, method: "copied" })
-      .mockResolvedValueOnce({ ok: false, message: "Terlalu banyak transaksi." });
+      .mockResolvedValueOnce({
+        ok: false,
+        message: "Terlalu banyak transaksi.",
+      });
 
     await render(<LaporanScreen />);
     const user = userEvent.setup();

@@ -75,9 +75,9 @@ async function sendApiRequest(
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
-  const payload = (await response.json().catch(() => null)) as
-    | Partial<ApiErrorBody>
-    | null;
+  const payload = (await response
+    .json()
+    .catch(() => null)) as Partial<ApiErrorBody> | null;
   const error = payload?.error;
   return new ApiError(
     response.status,

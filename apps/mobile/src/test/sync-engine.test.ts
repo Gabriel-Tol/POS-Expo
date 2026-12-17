@@ -15,7 +15,9 @@ import {
 } from "@/features/sync/sync";
 
 const mockListPending =
-  jest.fn<(userId: string, limit?: number) => Promise<SyncTransactionInput[]>>();
+  jest.fn<
+    (userId: string, limit?: number) => Promise<SyncTransactionInput[]>
+  >();
 const mockMarkSynced = jest.fn<(ids: string[]) => Promise<void>>();
 const mockPushBatch =
   jest.fn<
@@ -27,7 +29,8 @@ const mockPushBatch =
 const mockListPendingProducts =
   jest.fn<(limit?: number) => Promise<SyncProductItemInput[]>>();
 const mockMarkProductsSynced = jest.fn<(ids: string[]) => Promise<void>>();
-const mockApplyServerCatalog = jest.fn<(items: ProductDto[]) => Promise<void>>();
+const mockApplyServerCatalog =
+  jest.fn<(items: ProductDto[]) => Promise<void>>();
 const mockPushProductsBatch =
   jest.fn<
     (
@@ -232,7 +235,9 @@ describe("runSync", () => {
     expect(skipped).toEqual({ synced: 0, stoppedReason: "client_error" });
     expect(mockPushBatch).toHaveBeenCalledTimes(1);
 
-    mockListPending.mockResolvedValueOnce([makeInput(1)]).mockResolvedValueOnce([]);
+    mockListPending
+      .mockResolvedValueOnce([makeInput(1)])
+      .mockResolvedValueOnce([]);
     mockPushBatch.mockResolvedValueOnce({
       accepted: [makeInput(1).id],
       duplicates: [],

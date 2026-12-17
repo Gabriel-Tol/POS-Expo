@@ -240,7 +240,8 @@ describe("loadMergedPeriodReport", () => {
 });
 
 describe("exportPeriodReport", () => {
-  const serverCsv = "no_receipt,sold_at,total,amount_paid,change,items\nSRV,2026-12-10 10:00,1000,1000,0,\n";
+  const serverCsv =
+    "no_receipt,sold_at,total,amount_paid,change,items\nSRV,2026-12-10 10:00,1000,1000,0,\n";
   const shareSpy = jest.spyOn(Share, "share");
 
   beforeEach(() => {

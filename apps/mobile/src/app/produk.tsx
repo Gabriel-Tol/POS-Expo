@@ -105,8 +105,8 @@ export default function ProdukScreen() {
             search
               ? "Produk tidak ditemukan."
               : canManageProducts
-              ? "Belum ada produk. Tambah produk pertama di atas."
-              : "Belum ada produk. Tunggu Pemilik menambah produk."
+                ? "Belum ada produk. Tambah produk pertama di atas."
+                : "Belum ada produk. Tunggu Pemilik menambah produk."
           }
         />
       }

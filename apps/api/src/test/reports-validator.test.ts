@@ -147,7 +147,7 @@ describe("formatTransactionsCsv", () => {
     expect(formatTransactionsCsv([row()], 420)).toBe(
       [
         "no_receipt,sold_at,total,amount_paid,change,items",
-        "TRX-001,2026-12-14 01:00,50000,60000,10000,\"2x Kopi Susu (25000); 1x Teh Manis (10000)\"",
+        'TRX-001,2026-12-14 01:00,50000,60000,10000,"2x Kopi Susu (25000); 1x Teh Manis (10000)"',
         "",
       ].join("\n"),
     );
@@ -175,15 +175,13 @@ describe("formatTransactionsCsv", () => {
       0,
     );
     expect(unsafe).toContain("'=SUM(A1:A9)");
-    expect(unsafe).toContain(
-      '"1x Teh ""+1"", Kue, ""Lembut (5000)"',
-    );
+    expect(unsafe).toContain('"1x Teh ""+1"", Kue, ""Lembut (5000)"');
     expect(
       formatTransactionsCsv([row({ noReceipt: " =SUM(1,2)" })], 0),
     ).toContain("' =SUM(1,2)");
-    expect(
-      formatTransactionsCsv([row({ noReceipt: "\n=1+1" })], 0),
-    ).toContain("'\n=1+1");
+    expect(formatTransactionsCsv([row({ noReceipt: "\n=1+1" })], 0)).toContain(
+      "'\n=1+1",
+    );
     expect(formatTransactionsCsv([], 0, false)).toBe("");
   });
 

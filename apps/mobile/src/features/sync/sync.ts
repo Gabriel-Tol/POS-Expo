@@ -1,9 +1,6 @@
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { pushTransactionsBatch } from "./api";
-import {
-  listPendingTransactions,
-  markTransactionsSynced,
-} from "./store";
+import { listPendingTransactions, markTransactionsSynced } from "./store";
 import {
   applyServerCatalog,
   listPendingProducts,
@@ -12,11 +9,7 @@ import {
 import { fetchServerCatalog, pushProductsBatch } from "@/features/products/api";
 
 export type SyncStoppedReason =
-  | "idle"
-  | "unacknowledged"
-  | "auth"
-  | "client_error"
-  | "transient_error";
+  "idle" | "unacknowledged" | "auth" | "client_error" | "transient_error";
 
 export type SyncRunResult = {
   synced: number;
@@ -194,7 +187,10 @@ export async function runSync(
           }
           if (productBatch.length === 0) break;
 
-          const prodRes = await pushProductsBatch(productBatch, controller.signal);
+          const prodRes = await pushProductsBatch(
+            productBatch,
+            controller.signal,
+          );
           if (runGen !== generation) {
             return { synced, stoppedReason: "auth" };
           }
@@ -293,7 +289,11 @@ export async function runSync(
 
 export async function triggerSync(
   userId: string,
-  options?: { force?: boolean; onBatchSynced?: () => void; canManageProducts?: boolean },
+  options?: {
+    force?: boolean;
+    onBatchSynced?: () => void;
+    canManageProducts?: boolean;
+  },
 ): Promise<void> {
   await runSync(userId, options);
 }

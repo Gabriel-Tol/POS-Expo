@@ -1,5 +1,8 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { getDailyReport, getPeriodTransactions } from "@/features/reports/store";
+import {
+  getDailyReport,
+  getPeriodTransactions,
+} from "@/features/reports/store";
 
 const mockGetAllAsync = jest.fn<(...args: unknown[]) => Promise<unknown[]>>();
 

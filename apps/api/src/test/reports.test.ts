@@ -144,9 +144,7 @@ describe("Reports API", () => {
       total: 15000,
       amountPaid: 20000,
       change: 5000,
-      items: [
-        { productId: null, productName: "Matcha", price: 15000, qty: 1 },
-      ],
+      items: [{ productId: null, productName: "Matcha", price: 15000, qty: 1 }],
     });
     await userB
       .post("/api/transactions/sync")
@@ -166,10 +164,9 @@ describe("Reports API", () => {
       { name: "Kopi Susu", qty: 3 },
       { name: "Roti Bakar", qty: 2 },
     ]);
-    expect(resA.body.data.transactions.map((t: { id: string }) => t.id)).toEqual([
-      txnLater.id,
-      txnAtFrom.id,
-    ]);
+    expect(
+      resA.body.data.transactions.map((t: { id: string }) => t.id),
+    ).toEqual([txnLater.id, txnAtFrom.id]);
     expect(resA.body.data.transactions[0]).not.toHaveProperty("userId");
 
     const resB = await userB
@@ -198,7 +195,10 @@ describe("Period report API", () => {
   it("requires an authenticated session for summary and export", async () => {
     const client = agent(app);
     for (const path of ["/api/reports/summary", "/api/reports/export"]) {
-      const response = await client.get(path).query(PERIOD_QUERY).set(originHeader);
+      const response = await client
+        .get(path)
+        .query(PERIOD_QUERY)
+        .set(originHeader);
       expect(response.status).toBe(401);
       expect(response.body.error.code).toBe("UNAUTHORIZED");
       expect(response.headers["cache-control"]).toContain("no-store");
@@ -270,7 +270,12 @@ describe("Period report API", () => {
             amountPaid: 50000,
             change: 26000,
             items: [
-              { productId: null, productName: "Kopi Susu", price: 12000, qty: 2 },
+              {
+                productId: null,
+                productName: "Kopi Susu",
+                price: 12000,
+                qty: 2,
+              },
             ],
           }),
           makeTxn({
@@ -280,8 +285,18 @@ describe("Period report API", () => {
             amountPaid: 50000,
             change: 10000,
             items: [
-              { productId: null, productName: "Teh Manis", price: 5000, qty: 4 },
-              { productId: null, productName: "Roti Bakar", price: 10000, qty: 2 },
+              {
+                productId: null,
+                productName: "Teh Manis",
+                price: 5000,
+                qty: 4,
+              },
+              {
+                productId: null,
+                productName: "Roti Bakar",
+                price: 10000,
+                qty: 2,
+              },
             ],
           }),
         ],
@@ -331,9 +346,9 @@ describe("Period report API", () => {
       .set(originHeader);
     expect(otherSummary.body.data.totalOmzet).toBe(15000);
     expect(otherSummary.body.data.transactionCount).toBe(1);
-    expect(otherSummary.body.data.topProducts.map((p: { name: string }) => p.name)).toEqual([
-      "Matcha",
-    ]);
+    expect(
+      otherSummary.body.data.topProducts.map((p: { name: string }) => p.name),
+    ).toEqual(["Matcha"]);
 
     const csv = await userA
       .get("/api/reports/export")
@@ -346,8 +361,8 @@ describe("Period report API", () => {
     );
     expect(csv.text.split("\n")).toEqual([
       "no_receipt,sold_at,total,amount_paid,change,items",
-      "'=SUM(A1),2026-12-10 10:00,40000,50000,10000,\"2x Roti Bakar (10000); 4x Teh Manis (5000)\"",
-      "TRX-A1,2026-12-14 01:00,24000,50000,26000,\"2x Kopi Susu (12000)\"",
+      '\'=SUM(A1),2026-12-10 10:00,40000,50000,10000,"2x Roti Bakar (10000); 4x Teh Manis (5000)"',
+      'TRX-A1,2026-12-14 01:00,24000,50000,26000,"2x Kopi Susu (12000)"',
       "",
     ]);
 
@@ -369,7 +384,9 @@ describe("Period report API", () => {
       price: 1000,
       qty,
     });
-    const first = Array.from({ length: 10 }, (_, i) => item(i + 1, 11 - (i + 1)));
+    const first = Array.from({ length: 10 }, (_, i) =>
+      item(i + 1, 11 - (i + 1)),
+    );
     const totalFirst = first.reduce((sum, i) => sum + i.price * i.qty, 0);
 
     await client
@@ -500,7 +517,12 @@ describe("Admin multi-kasir reports", () => {
             amountPaid: 50000,
             change: 20000,
             items: [
-              { productId: null, productName: "Kopi Susu", price: 15000, qty: 2 },
+              {
+                productId: null,
+                productName: "Kopi Susu",
+                price: 15000,
+                qty: 2,
+              },
             ],
           }),
         ],
