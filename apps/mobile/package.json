@@ -9,7 +9,7 @@
     "android": "expo start --android",
     "build": "expo export --platform ios --platform android",
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest --runInBand"
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",
