@@ -1,4 +1,11 @@
-import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from "@jest/globals";
 import { render, screen, userEvent } from "@testing-library/react-native";
 import type { PeriodReportDto } from "@starter/shared/types";
 import LaporanScreen from "@/app/laporan";
@@ -6,48 +13,28 @@ import type { DailyReport } from "@/features/reports/report";
 
 const mockUseDailyReport = jest.fn();
 const mockUsePeriodReport = jest.fn();
-const mockUseAdminDailyReport = jest.fn();
-const mockUseAdminPeriodReport = jest.fn();
 const mockExportPeriodReport =
   jest.fn<
     (
       mode: "week" | "month",
-      userId: string,
     ) => Promise<
       { ok: true; method: "shared" | "copied" } | { ok: false; message: string }
     >
   >();
-const mockExportAdminPeriodReport = jest.fn();
 
+jest.mock("@/components/list-state", () => ({ ListState: () => null }));
 jest.mock("lucide-react-native", () => ({
   ChevronLeft: () => null,
   ChevronRight: () => null,
   Share2: () => null,
   Users: () => null,
 }));
-jest.mock("@/lib/auth-client", () => ({
-  authClient: {
-    useSession: () => ({ data: { user: { id: "user-1", role: "user" } } }),
-  },
-}));
-jest.mock("@starter/shared/permissions", () => ({
-  roleHasPermission: () => false,
-}));
-jest.mock("@/features/sync/components/sync-status", () => ({
-  SyncStatusBanner: () => null,
-}));
 jest.mock("@/features/reports/hooks", () => ({
   useDailyReport: () => mockUseDailyReport(),
   usePeriodReport: (mode: "week" | "month") => mockUsePeriodReport(mode),
-  useAdminDailyReport: () => mockUseAdminDailyReport(),
-  useAdminPeriodReport: (mode: "week" | "month") =>
-    mockUseAdminPeriodReport(mode),
 }));
 jest.mock("@/features/reports/queries", () => ({
-  exportPeriodReport: (mode: "week" | "month", userId: string) =>
-    mockExportPeriodReport(mode, userId),
-  exportAdminPeriodReport: (mode: "week" | "month") =>
-    mockExportAdminPeriodReport(mode),
+  exportPeriodReport: (mode: "week" | "month") => mockExportPeriodReport(mode),
 }));
 
 const dailyData: DailyReport = {
@@ -69,6 +56,10 @@ const periodData: PeriodReportDto = {
 };
 
 describe("LaporanScreen", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   beforeEach(() => {
     mockUseDailyReport.mockReturnValue({
       data: dailyData,
@@ -86,6 +77,7 @@ describe("LaporanScreen", () => {
   });
 
   it("switches to 7 Hari, renders period stats, and surfaces export feedback", async () => {
+    jest.useFakeTimers();
     mockExportPeriodReport
       .mockResolvedValueOnce({ ok: true, method: "copied" })
       .mockResolvedValueOnce({
@@ -94,7 +86,9 @@ describe("LaporanScreen", () => {
       });
 
     await render(<LaporanScreen />);
-    const user = userEvent.setup();
+    const user = userEvent.setup({
+      advanceTimers: async (delay) => jest.advanceTimersByTimeAsync(delay),
+    });
 
     expect(screen.getByTestId("mode-day")).toBeTruthy();
     expect(screen.getByTestId("mode-week")).toBeTruthy();
@@ -109,7 +103,7 @@ describe("LaporanScreen", () => {
     expect(screen.getByText("Rincian per hari")).toBeTruthy();
 
     await user.press(screen.getByTestId("export-csv"));
-    expect(mockExportPeriodReport).toHaveBeenCalledWith("week", "user-1");
+    expect(mockExportPeriodReport).toHaveBeenCalledWith("week");
     expect(screen.getByTestId("export-feedback").props.children).toContain(
       "Disalin",
     );
@@ -118,5 +112,6 @@ describe("LaporanScreen", () => {
     expect(screen.getByTestId("export-feedback").props.children).toBe(
       "Terlalu banyak transaksi.",
     );
+    jest.useRealTimers();
   });
 });

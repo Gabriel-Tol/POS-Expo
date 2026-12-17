@@ -19,19 +19,16 @@ const lines: CartLine[] = [
 function draftDb() {
   let rows: Record<string, unknown>[] = [];
   const db = {
-    getAllAsync: jest.fn(async (_sql: string, userId: string) =>
-      rows.filter((row) => row.user_id === userId),
-    ),
+    getAllAsync: jest.fn(async () => rows),
     runAsync: jest.fn(async (sql: string, ...values: unknown[]) => {
       if (sql.includes("DELETE FROM cart_draft")) rows = [];
       if (sql.includes("INSERT INTO cart_draft")) {
         rows.push({
-          user_id: values[0],
-          product_id: values[1],
-          name: values[2],
-          price: values[3],
-          qty: values[4],
-          stock: values[5],
+          product_id: values[0],
+          name: values[1],
+          price: values[2],
+          qty: values[3],
+          stock: values[4],
         });
       }
     }),
@@ -46,15 +43,14 @@ describe("cart draft store", () => {
   it("reads empty draft when there are no saved lines", async () => {
     const { db } = draftDb();
     mockGetDb.mockResolvedValue(db);
-    await expect(readCartDraft("user-a")).resolves.toEqual([]);
+    await expect(readCartDraft()).resolves.toEqual([]);
   });
 
   it("roundtrips line snapshots and nullable stock", async () => {
     const { db } = draftDb();
     mockGetDb.mockResolvedValue(db);
-    await writeCartDraft("user-a", lines);
-    await expect(readCartDraft("user-a")).resolves.toEqual(lines);
-    await expect(readCartDraft("user-b")).resolves.toEqual([]);
+    await writeCartDraft(lines);
+    await expect(readCartDraft()).resolves.toEqual(lines);
   });
 
   it("reports a failed queued write to checkout callers", async () => {
@@ -69,8 +65,8 @@ describe("cart draft store", () => {
   it("replaces the saved draft", async () => {
     const { db } = draftDb();
     mockGetDb.mockResolvedValue(db);
-    await writeCartDraft("user-a", lines);
-    await writeCartDraft("user-a", [lines[1]]);
-    await expect(readCartDraft("user-a")).resolves.toEqual([lines[1]]);
+    await writeCartDraft(lines);
+    await writeCartDraft([lines[1]]);
+    await expect(readCartDraft()).resolves.toEqual([lines[1]]);
   });
 });

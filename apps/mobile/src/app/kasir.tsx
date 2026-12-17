@@ -30,25 +30,18 @@ import {
 import type { Receipt } from "@/features/kasir/store";
 import { useProducts } from "@/features/products/hooks";
 import type { Product } from "@/features/products/store";
-import { authClient } from "@/lib/auth-client";
 import { localError } from "@/lib/error";
 import { formatRupiah, parseAmount } from "@/lib/money";
 
 export default function KasirScreen() {
   const [search, setSearch] = useState("");
-  const { data: session } = authClient.useSession();
-  const userId = session?.user.id ?? null;
   const [cartState, setCartState] = useState<{
-    userId: string | null;
     lines: CartLine[];
     ready: boolean;
-  }>({ userId: null, lines: [], ready: false });
-  const cart = cartState.userId === userId ? cartState.lines : [];
-  const cartReady = cartState.userId === userId && cartState.ready;
-  const [cartLoadError, setCartLoadError] = useState<{
-    userId: string;
-    error: unknown;
-  } | null>(null);
+  }>({ lines: [], ready: false });
+  const cart = cartState.lines;
+  const cartReady = cartState.ready;
+  const [cartLoadError, setCartLoadError] = useState<unknown>(null);
   const [draftError, setDraftError] = useState<unknown>(null);
   const draftErrorRef = useRef<unknown>(null);
   const cartRef = useRef<CartLine[]>([]);
@@ -61,45 +54,33 @@ export default function KasirScreen() {
 
   useEffect(() => {
     let active = true;
-    cartRef.current = [];
-    if (!userId) return;
-
-    void readCartDraft(userId)
+    void readCartDraft()
       .then((draft) => {
         if (!active) return;
         cartRef.current = draft;
-        setCartState({ userId, lines: draft, ready: true });
+        setCartState({ lines: draft, ready: true });
         setCartLoadError(null);
         draftErrorRef.current = null;
         setDraftError(null);
       })
       .catch((error: unknown) => {
-        if (active) setCartLoadError({ userId, error });
+        if (active) setCartLoadError(error);
       })
       .finally(() => {
-        if (active) {
-          setCartState((state) =>
-            state.userId === userId ? { ...state, ready: true } : state,
-          );
-        }
+        if (active) setCartState((state) => ({ ...state, ready: true }));
       });
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, []);
 
   function updateCart(update: (lines: CartLine[]) => CartLine[]) {
-    if (
-      !cartReady ||
-      (cartLoadError?.userId === userId && cartLoadError) ||
-      checkout.isPending
-    )
-      return;
+    if (!cartReady || cartLoadError || checkout.isPending) return;
     const next = update(cartRef.current);
     cartRef.current = next;
-    setCartState({ userId, lines: next, ready: true });
+    setCartState({ lines: next, ready: true });
     writeQueue.current = enqueueCartDraftWrite(writeQueue.current, () =>
-      userId ? writeCartDraft(userId, next) : Promise.resolve(),
+      writeCartDraft(next),
     ).then(
       () => {
         draftErrorRef.current = null;
@@ -126,7 +107,7 @@ export default function KasirScreen() {
       payError ||
       checkout.isPending ||
       !cartReady ||
-      (cartLoadError?.userId === userId && cartLoadError) ||
+      cartLoadError ||
       draftError
     )
       return;
@@ -141,7 +122,7 @@ export default function KasirScreen() {
         lines: toCheckoutLines(cart),
       });
       cartRef.current = [];
-      setCartState({ userId, lines: [], ready: true });
+      setCartState({ lines: [], ready: true });
       setAmountPaid("");
       setPayOpen(false);
       setReceipt(saved);
@@ -192,7 +173,7 @@ export default function KasirScreen() {
       <View className="flex-row items-center justify-between gap-4 border-t border-border bg-card px-6 py-4">
         <View>
           <Text className="text-xs text-muted-foreground">
-            {cartLoadError?.userId === userId
+            {cartLoadError
               ? "Keranjang gagal dimuat. Tutup lalu buka layar lagi."
               : cartReady
                 ? `${cartCount(cart)} item`
@@ -207,11 +188,7 @@ export default function KasirScreen() {
         </View>
         <Button
           testID="open-pay"
-          disabled={
-            !cartReady ||
-            (cartLoadError?.userId === userId && Boolean(cartLoadError)) ||
-            cart.length === 0
-          }
+          disabled={!cartReady || Boolean(cartLoadError) || cart.length === 0}
           onPress={() => {
             checkout.reset();
             setPayOpen(true);
@@ -362,8 +339,7 @@ export default function KasirScreen() {
                 size="lg"
                 disabled={
                   Boolean(payError || draftError) ||
-                  (cartLoadError?.userId === userId &&
-                    Boolean(cartLoadError)) ||
+                  Boolean(cartLoadError) ||
                   checkout.isPending ||
                   !cartReady
                 }

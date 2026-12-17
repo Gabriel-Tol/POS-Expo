@@ -9,7 +9,6 @@ export function enqueueCartDraftWrite(
 }
 
 type CartDraftRow = {
-  user_id: string;
   product_id: string;
   name: string;
   price: number;
@@ -17,11 +16,10 @@ type CartDraftRow = {
   stock: number | null;
 };
 
-export async function readCartDraft(userId: string): Promise<CartLine[]> {
+export async function readCartDraft(): Promise<CartLine[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<CartDraftRow>(
-    "SELECT user_id, product_id, name, price, qty, stock FROM cart_draft WHERE user_id = ? ORDER BY position",
-    userId,
+    "SELECT product_id, name, price, qty, stock FROM cart_draft ORDER BY position",
   );
   return rows.map((row) => ({
     productId: row.product_id,
@@ -32,17 +30,13 @@ export async function readCartDraft(userId: string): Promise<CartLine[]> {
   }));
 }
 
-export async function writeCartDraft(
-  userId: string,
-  lines: CartLine[],
-): Promise<void> {
+export async function writeCartDraft(lines: CartLine[]): Promise<void> {
   const db = await getDb();
   await db.withExclusiveTransactionAsync(async (txn) => {
-    await txn.runAsync("DELETE FROM cart_draft WHERE user_id = ?", userId);
+    await txn.runAsync("DELETE FROM cart_draft");
     for (const [position, line] of lines.entries()) {
       await txn.runAsync(
-        "INSERT INTO cart_draft (user_id, product_id, name, price, qty, stock, position) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        userId,
+        "INSERT INTO cart_draft (product_id, name, price, qty, stock, position) VALUES (?, ?, ?, ?, ?, ?)",
         line.productId,
         line.name,
         line.price,

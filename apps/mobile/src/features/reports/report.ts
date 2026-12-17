@@ -1,8 +1,4 @@
-import type {
-  DailyReportDto,
-  PeriodDailyRow,
-  PeriodReportDto,
-} from "@starter/shared/types";
+import type { PeriodDailyRow, PeriodReportDto } from "@starter/shared/types";
 import {
   formatTransactionsCsv,
   localDateKey,
@@ -79,59 +75,6 @@ export function summarize(rows: TxnRow[], itemRows: ItemRow[]): DailyReport {
       .slice(0, 3),
     transactions,
   };
-}
-
-export function mergeDailyReport(
-  local: DailyReport,
-  server: DailyReportDto | null,
-): DailyReport {
-  if (!server) return local;
-
-  const byId = new Map<string, { txn: TxnRow; items: ItemRow[] }>();
-
-  for (const txn of local.transactions) {
-    if (txn.sync_status !== "pending") continue;
-    const { items, ...row } = txn;
-    byId.set(txn.id, {
-      txn: row,
-      items: items.map((item) => ({
-        transaction_id: txn.id,
-        product_name: item.name,
-        price: item.price,
-        qty: item.qty,
-      })),
-    });
-  }
-
-  for (const txn of server.transactions) {
-    byId.set(txn.id, {
-      txn: {
-        id: txn.id,
-        no_receipt: txn.noReceipt,
-        total: txn.total,
-        amount_paid: txn.amountPaid,
-        change: txn.change,
-        sold_at: txn.soldAt,
-        sync_status: "synced",
-      },
-      items: txn.items.map((item) => ({
-        transaction_id: txn.id,
-        product_name: item.productName,
-        price: item.price,
-        qty: item.qty,
-      })),
-    });
-  }
-
-  const merged = [...byId.values()].sort(
-    (a, b) =>
-      Date.parse(b.txn.sold_at) - Date.parse(a.txn.sold_at) ||
-      (b.txn.id > a.txn.id ? 1 : b.txn.id < a.txn.id ? -1 : 0),
-  );
-  return summarize(
-    merged.map((entry) => entry.txn),
-    merged.flatMap((entry) => entry.items),
-  );
 }
 
 export type PeriodMode = "week" | "month";

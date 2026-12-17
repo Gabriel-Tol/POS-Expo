@@ -50,19 +50,17 @@ describe("saveTransaction cart draft lifecycle", () => {
     const { db, statements, isDraftCleared } = checkoutDb(3);
     mockGetDb.mockResolvedValue(db);
 
-    await saveTransaction(input, "user-a");
+    await saveTransaction(input);
 
     expect(isDraftCleared()).toBe(true);
-    expect(statements.at(-1)).toContain(
-      "DELETE FROM cart_draft WHERE user_id = ?",
-    );
+    expect(statements.at(-1)).toBe("DELETE FROM cart_draft");
   });
 
   it("leaves the draft untouched when checkout fails for insufficient stock", async () => {
     const { db, statements, isDraftCleared } = checkoutDb(0);
     mockGetDb.mockResolvedValue(db);
 
-    await expect(saveTransaction(input, "user-a")).rejects.toThrow(
+    await expect(saveTransaction(input)).rejects.toThrow(
       'Stok "Kopi" tersisa 0.',
     );
     expect(isDraftCleared()).toBe(false);

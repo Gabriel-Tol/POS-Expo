@@ -10,20 +10,13 @@ import { Text } from "@/components/ui/text";
 import { ProductForm } from "@/features/products/components/product-form";
 import { ProductItem } from "@/features/products/components/product-item";
 import { useCreateProduct, useProducts } from "@/features/products/hooks";
-import { useRefreshCatalog } from "@/features/products/hooks";
-import { roleHasPermission } from "@starter/shared/permissions";
-import { authClient } from "@/lib/auth-client";
 
 export default function ProdukScreen() {
-  const { data: session } = authClient.useSession();
-  const canManageProducts = roleHasPermission(session?.user.role, {
-    products: ["manage"],
-  });
+  const canManageProducts = true;
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const products = useProducts(search);
   const create = useCreateProduct();
-  const refresh = useRefreshCatalog();
   const items = products.data ?? [];
 
   return (
@@ -78,22 +71,8 @@ export default function ProdukScreen() {
                   <Text>Tambah produk</Text>
                 </Button>
               )}
-              <Button
-                testID="refresh-catalog"
-                variant="outline"
-                onPress={() => void refresh.mutate()}
-                disabled={refresh.isPending}
-              >
-                <Icon as={Plus} size={16} />
-                <Text>Muat ulang katalog</Text>
-              </Button>
             </>
-          ) : (
-            <Text className="text-sm text-muted-foreground">
-              Katalog produk disinkronkan dari server. Hanya Pemilik yang dapat
-              mengelola produk.
-            </Text>
-          )}
+          ) : null}
         </View>
       }
       ListEmptyComponent={
@@ -112,11 +91,8 @@ export default function ProdukScreen() {
       }
       refreshControl={
         <RefreshControl
-          refreshing={products.isRefetching || refresh.isPending}
-          onRefresh={() => {
-            void products.refetch();
-            if (canManageProducts) void refresh.mutate();
-          }}
+          refreshing={products.isRefetching}
+          onRefresh={() => void products.refetch()}
         />
       }
     />

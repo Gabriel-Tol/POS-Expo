@@ -1,20 +1,13 @@
 import { useMemo, useState } from "react";
 import { FlatList, Modal, Pressable, ScrollView, View } from "react-native";
-import { ChevronLeft, ChevronRight, Share2, Users } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Share2 } from "lucide-react-native";
 import type { PeriodReportDto } from "@starter/shared/types";
 import { ListState } from "@/components/list-state";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import {
-  useAdminPeriodReport,
-  useDailyReport,
-  usePeriodReport,
-} from "@/features/reports/hooks";
-import {
-  exportAdminPeriodReport,
-  exportPeriodReport,
-} from "@/features/reports/queries";
+import { useDailyReport, usePeriodReport } from "@/features/reports/hooks";
+import { exportPeriodReport } from "@/features/reports/queries";
 import {
   dayKey,
   periodWindow,
@@ -22,10 +15,7 @@ import {
   type PeriodMode,
   type ReportTransaction,
 } from "@/features/reports/report";
-import { SyncStatusBanner } from "@/features/sync/components/sync-status";
-import { authClient } from "@/lib/auth-client";
 import { formatRupiah } from "@/lib/money";
-import { roleHasPermission } from "@starter/shared/permissions";
 
 type ReportMode = "day" | PeriodMode;
 
@@ -65,14 +55,7 @@ function periodSubtitle(mode: PeriodMode, now: Date): string {
 }
 
 export default function LaporanScreen() {
-  const { data: session } = authClient.useSession();
-  const canReadAnyReports = roleHasPermission(session?.user.role, {
-    reports: ["read-any"],
-  });
   const [mode, setMode] = useState<ReportMode>("day");
-  const [scope, setScope] = useState<"own" | "all">("own");
-
-  const effectiveScope = canReadAnyReports ? scope : "own";
 
   return (
     <View className="flex-1 bg-background">
@@ -94,27 +77,7 @@ export default function LaporanScreen() {
         })}
       </View>
 
-      {canReadAnyReports && mode !== "day" && (
-        <View className="flex-row gap-2 border-b border-border px-6 py-2">
-          {(["own", "all"] as const).map((s) => (
-            <Button
-              key={s}
-              variant={effectiveScope === s ? "default" : "outline"}
-              size="sm"
-              className="flex-1"
-              onPress={() => setScope(s)}
-            >
-              <Text>{s === "own" ? "Saya Saja" : "Semua Kasir"}</Text>
-            </Button>
-          ))}
-        </View>
-      )}
-
-      {mode === "day" ? (
-        <DailyView />
-      ) : (
-        <PeriodView key={mode} mode={mode} scope={effectiveScope} />
-      )}
+      {mode === "day" ? <DailyView /> : <PeriodView key={mode} mode={mode} />}
     </View>
   );
 }
@@ -151,8 +114,7 @@ function DailyView() {
                 <Text className="font-medium">{item.no_receipt}</Text>
                 <Text className="mt-0.5 text-xs text-muted-foreground">
                   {timeFormat.format(new Date(item.sold_at))} ·{" "}
-                  {item.items.length} jenis produk ·{" "}
-                  {item.sync_status === "pending" ? "Pending" : "Tersinkron"}
+                  {item.items.length} jenis produk
                 </Text>
               </View>
               <Text className="font-semibold text-primary">
@@ -199,7 +161,6 @@ function DailyView() {
               </Button>
             </View>
 
-            <SyncStatusBanner />
             <Summary report={report.data} loading={report.isPending} />
             {report.data && report.data.topProducts.length > 0 ? (
               <View className="gap-2 rounded-xl border border-border bg-card px-5 py-4">
@@ -283,20 +244,9 @@ function DailyView() {
   );
 }
 
-function PeriodView({
-  mode,
-  scope,
-}: {
-  mode: PeriodMode;
-  scope: "own" | "all";
-}) {
-  const { data: session } = authClient.useSession();
-  const userId = session?.user.id ?? null;
+function PeriodView({ mode }: { mode: PeriodMode }) {
   const [now] = useState(() => new Date());
-  const isAdminScope = scope === "all";
-  const adminReport = useAdminPeriodReport(mode, now);
-  const ownReport = usePeriodReport(mode, now);
-  const report = isAdminScope ? adminReport : ownReport;
+  const report = usePeriodReport(mode, now);
   const [exporting, setExporting] = useState(false);
   const [feedback, setFeedback] = useState<{
     text: string;
@@ -305,13 +255,10 @@ function PeriodView({
 
   async function handleExport() {
     if (exporting) return;
-    if (!isAdminScope && !userId) return;
     setExporting(true);
     setFeedback(null);
     try {
-      const result = isAdminScope
-        ? await exportAdminPeriodReport(mode)
-        : await exportPeriodReport(mode, userId!);
+      const result = await exportPeriodReport(mode);
       if (result.ok) {
         setFeedback({
           text:
@@ -338,15 +285,13 @@ function PeriodView({
     >
       <Text className="text-center text-sm text-muted-foreground">
         {periodSubtitle(mode, now)}
-        {isAdminScope && " · Semua Kasir"}
       </Text>
-      <SyncStatusBanner />
       <PeriodSummary report={report.data} loading={report.isPending} />
 
       <Button
         testID="export-csv"
         variant="outline"
-        disabled={(!userId && !isAdminScope) || exporting}
+        disabled={exporting}
         onPress={() => void handleExport()}
       >
         <Icon as={Share2} size={16} />
@@ -368,9 +313,7 @@ function PeriodView({
 
       {report.data && report.data.topProducts.length > 0 ? (
         <View className="gap-2 rounded-xl border border-border bg-card px-5 py-4">
-          <Text className="text-sm font-semibold">
-            Paling laris (Top 10){isAdminScope ? " · Semua Kasir" : ""}
-          </Text>
+          <Text className="text-sm font-semibold">Paling laris (Top 10)</Text>
           {report.data.topProducts.map((product) => (
             <View
               key={product.name}
@@ -388,9 +331,7 @@ function PeriodView({
       ) : null}
 
       <View className="gap-2">
-        <Text className="text-sm font-semibold">
-          Rincian per hari{isAdminScope ? " · Semua Kasir" : ""}
-        </Text>
+        <Text className="text-sm font-semibold">Rincian per hari</Text>
         {report.data && report.data.dailyBreakdown.length > 0 ? (
           report.data.dailyBreakdown.map((row) => (
             <View
@@ -413,39 +354,10 @@ function PeriodView({
             loading={report.isPending}
             error={report.error}
             onRetry={() => void report.refetch()}
-            empty={
-              isAdminScope
-                ? "Belum ada transaksi dari kasir manapun pada periode ini."
-                : "Belum ada transaksi pada periode ini."
-            }
+            empty="Belum ada transaksi pada periode ini."
           />
         )}
       </View>
-
-      {isAdminScope && report.data && report.data.cashierBreakdown ? (
-        <View className="gap-2">
-          <Text className="text-sm font-semibold flex-row items-center gap-2">
-            <Icon as={Users} size={14} />
-            Per Kasir
-          </Text>
-          {report.data.cashierBreakdown.map((row) => (
-            <View
-              key={row.userId}
-              className="flex-row items-center justify-between rounded-xl border border-border bg-card px-5 py-3.5"
-            >
-              <View>
-                <Text className="font-medium">{row.name}</Text>
-                <Text className="text-xs text-muted-foreground">
-                  {row.transactionCount} transaksi
-                </Text>
-              </View>
-              <Text className="font-semibold text-primary">
-                {formatRupiah(row.totalOmzet)}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
     </ScrollView>
   );
 }
