@@ -48,10 +48,7 @@ export const checkoutLineSchema = z
 export const checkoutSchema = z
   .object({
     amountPaid: z.number().int().min(0, "Uang diterima tidak valid."),
-    lines: z
-      .array(checkoutLineSchema)
-      .min(1, "Keranjang kosong.")
-      .max(100),
+    lines: z.array(checkoutLineSchema).min(1, "Keranjang kosong.").max(100),
   })
   .strict();
 

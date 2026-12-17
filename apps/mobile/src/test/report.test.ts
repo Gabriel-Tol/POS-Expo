@@ -1,5 +1,10 @@
 import { describe, expect, it } from "@jest/globals";
-import { dayKey, summarize, type ItemRow, type TxnRow } from "@/features/reports/report";
+import {
+  dayKey,
+  summarize,
+  type ItemRow,
+  type TxnRow,
+} from "@/features/reports/report";
 
 const txn = (id: string, total: number, soldAt: string): TxnRow => ({
   id,
@@ -36,7 +41,10 @@ describe("summarize", () => {
 
   it("totals the day and attaches items to their transaction", () => {
     const report = summarize(
-      [txn("a", 12000, "2026-12-07T05:00:00.000Z"), txn("b", 5000, "2026-12-07T06:00:00.000Z")],
+      [
+        txn("a", 12000, "2026-12-07T05:00:00.000Z"),
+        txn("b", 5000, "2026-12-07T06:00:00.000Z"),
+      ],
       [item("a", "Kopi", 1, 12000), item("b", "Teh", 1, 5000)],
     );
     expect(report.totalOmzet).toBe(17000);

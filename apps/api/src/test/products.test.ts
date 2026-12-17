@@ -198,8 +198,18 @@ describe("Products Sync API", () => {
       change: 18000,
       soldAt: "2026-12-14T09:00:00.000Z",
       items: [
-        { productId: trackedId, productName: "Roti Bakar", price: 12000, qty: 2 },
-        { productId: untrackedId, productName: "Air Mineral", price: 4000, qty: 2 },
+        {
+          productId: trackedId,
+          productName: "Roti Bakar",
+          price: 12000,
+          qty: 2,
+        },
+        {
+          productId: untrackedId,
+          productName: "Air Mineral",
+          price: 4000,
+          qty: 2,
+        },
       ],
     };
 
@@ -235,7 +245,12 @@ describe("Products Sync API", () => {
       change: 0,
       soldAt: "2026-12-14T09:05:00.000Z",
       items: [
-        { productId: trackedId, productName: "Roti Bakar", price: 12000, qty: 5 },
+        {
+          productId: trackedId,
+          productName: "Roti Bakar",
+          price: 12000,
+          qty: 5,
+        },
       ],
     };
     const sync2 = await kasir

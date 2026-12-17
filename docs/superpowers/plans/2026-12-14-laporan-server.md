@@ -50,12 +50,14 @@
 ### Task 1: Shared Report Query Validator & DTO (`packages/shared`)
 
 **Files:**
+
 - Create: `packages/shared/src/validators/reports.ts`
 - Modify: `packages/shared/src/types/api.ts`
 - Modify: `packages/shared/package.json`
 - Test: `apps/api/src/test/reports-validator.test.ts`
 
 **Interfaces:**
+
 - Produces in `@starter/shared/validators/reports`:
   - `dailyReportQuerySchema`
   - Type: `DailyReportQueryInput` (`{ from: string; to: string }`)
@@ -65,6 +67,7 @@
 - [ ] **Step 1: Write the failing validator unit test**
 
 Create `apps/api/src/test/reports-validator.test.ts`:
+
 - Accepts a 24-hour local-day UTC ISO window (`from: "2026-12-13T17:00:00.000Z"`, `to: "2026-12-14T17:00:00.000Z"`).
 - Rejects `from >= to` (equal or reversed), range `> 24h` (`to` = +25h), invalid datetime strings, and unknown keys (`userId`, `date`) via `.strict()`.
 
@@ -97,12 +100,14 @@ git commit -m "feat(shared): add daily report query schema and DTO"
 ### Task 2: Daily Report API Service & Route (`apps/api`)
 
 **Files:**
+
 - Create: `apps/api/src/services/reports.service.ts`
 - Create: `apps/api/src/routes/reports.routes.ts`
 - Modify: `apps/api/src/routes/index.ts`
 - Test: `apps/api/src/test/reports.test.ts`
 
 **Interfaces:**
+
 - Consumes: `transactions`, `transactionItems` (`apps/api/src/db/schema`), `dailyReportQuerySchema`, `DailyReportQueryInput` (Task 1), `DailyReportDto` (Task 1).
 - Produces:
   - `getDailyReport(userId: string, input: DailyReportQueryInput): Promise<DailyReportDto>`
@@ -111,6 +116,7 @@ git commit -m "feat(shared): add daily report query schema and DTO"
 - [ ] **Step 1: Write the failing API integration tests**
 
 Create `apps/api/src/test/reports.test.ts` (using `helpers.ts`):
+
 - Rejects unauthenticated `GET /api/reports/daily` with `401 UNAUTHORIZED` and `no-store`.
 - Rejects invalid query (`missing params`, `from >= to`, `> 24h`) with `422 VALIDATION_ERROR`.
 - Empty window returns `200 { data: { totalOmzet: 0, transactionCount: 0, topProducts: [], transactions: [] } }`.
@@ -152,6 +158,7 @@ git commit -m "feat(api): add GET /api/reports/daily endpoint"
 ### Task 3: Mobile Server Report Fetch & Local Merge (`apps/mobile`)
 
 **Files:**
+
 - Create: `apps/mobile/src/features/reports/api.ts`
 - Modify: `apps/mobile/src/features/reports/report.ts`
 - Modify: `apps/mobile/src/features/reports/store.ts`
@@ -160,6 +167,7 @@ git commit -m "feat(api): add GET /api/reports/daily endpoint"
 - Test: `apps/mobile/src/test/report-merge.test.ts`
 
 **Interfaces:**
+
 - Consumes: `apiFetch` (`@/lib/api/client`), `DataResponse`, `DailyReportDto` (`@starter/shared/types`), `authClient` (`@/lib/auth-client`).
 - Produces:
   - `fetchDailyReport(from: string, to: string, signal?: AbortSignal): Promise<DailyReportDto>`
@@ -171,6 +179,7 @@ git commit -m "feat(api): add GET /api/reports/daily endpoint"
 - [ ] **Step 1: Write the failing unit tests in `apps/mobile/src/test/report-merge.test.ts`**
 
 Assert:
+
 - `dayWindow(new Date(2026, 11, 14, 15, 30))` returns exact local midnight `[start.toISOString(), end.toISOString()]` spaced by 24h.
 - `mergeDailyReport(local, null)` returns `local` unchanged.
 - `mergeDailyReport(local, server)` with:
@@ -201,6 +210,7 @@ Expected: FAIL (`mergeDailyReport` / `@/features/reports/api` not found).
 - [ ] **Step 4: Run full verification**
 
 Run:
+
 - `pnpm --filter @starter/mobile test`
 - `pnpm lint`
 - `pnpm typecheck`

@@ -9,6 +9,7 @@
 ## 1. Tujuan & Batasan
 
 ### Yang dibangun
+
 1. **Multi-kasir dengan RBAC** berbasis role Better Auth (`admin` = **Pemilik**, `user` = **Kasir**):
    - **Pemilik (`admin`)**: CRUD produk (tetap jalan offline), lihat laporan & ekspor CSV gabungan seluruh kasir (`Semua Kasir` vs `Saya Saja`), serta ubah role akun lain (`Kasir` ↔ `Pemilik`) di layar Admin.
    - **Kasir (`user`)**: lihat katalog produk (read-only), layani transaksi di Kasir (offline/online), dan lihat laporan serta ekspor CSV miliknya sendiri.
@@ -20,6 +21,7 @@
    - Saat `POST /api/transactions` menerima transaksi **baru** (bukan duplikat), server mengurangi `products.stock` dengan `GREATEST(0, stock - qty)` dalam transaksi PostgreSQL yang sama, dan perangkat menarik stok terbaru setelah sync.
 
 ### Di luar cakupan (Non-goals)
+
 - Multi-toko / organisasi terpisah (tetap 1 toko per deployment server).
 - Merge konflik per-kolom atau audit log riwayat stok; memakai Last-Write-Wins (`updatedAt`) dan pengurangan stok non-negatif (`GREATEST(0, ...)`).
 - Pembatasan stok keras di server yang menolak transaksi kasir saat stok server habis (transaksi tunai yang sudah selesai di kasir tetap diterima agar penjualan tidak hilang).
@@ -106,6 +108,7 @@
 ---
 
 ## 5. Rencana Pengujian
+
 - **API (`apps/api/src/test/`)**:
   - `products.test.ts`: RBAC `401`/`403` (`user` hanya boleh `GET /api/products`, `403` pada `POST /api/products/sync`), `admin` boleh push/update/soft-delete dengan LWW `updatedAt`, dan `syncTransactions` mengurangi `products.stock` (`GREATEST(0, ...)`), sementara retry duplikat tidak mengurangi stok dua kali.
   - `reports.test.ts`: `/api/admin/reports/{daily,summary,export}` mengembalikan `403` untuk `user`, dan untuk `admin` menggabungkan seluruh kasir + `cashierBreakdown` + kolom kasir di CSV.

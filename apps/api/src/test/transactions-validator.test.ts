@@ -60,9 +60,9 @@ describe("syncTransactionsSchema", () => {
   });
 
   it("enforces batch bounds (1..25) and strict objects", () => {
-    expect(
-      syncTransactionsSchema.safeParse({ transactions: [] }).success,
-    ).toBe(false);
+    expect(syncTransactionsSchema.safeParse({ transactions: [] }).success).toBe(
+      false,
+    );
 
     expect(
       syncTransactionsSchema.safeParse({

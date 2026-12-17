@@ -62,12 +62,14 @@
 ### Task 1: Shared Zod Contract & DTO Types (`packages/shared`)
 
 **Files:**
+
 - Create: `packages/shared/src/validators/transactions.ts`
 - Modify: `packages/shared/src/types/api.ts`
 - Modify: `packages/shared/package.json`
 - Test: `apps/api/src/test/transactions-validator.test.ts`
 
 **Interfaces:**
+
 - Produces in `@starter/shared/validators/transactions`:
   - `syncTransactionItemSchema`, `syncTransactionSchema`, `syncTransactionsSchema`, `listTransactionsSchema`
   - Types: `SyncTransactionItemInput`, `SyncTransactionInput`, `SyncTransactionsInput`, `ListTransactionsInput`
@@ -77,6 +79,7 @@
 - [ ] **Step 1: Write the failing validator unit test**
 
 Create `apps/api/src/test/transactions-validator.test.ts` asserting:
+
 - Valid batch with 1 transaction passes (`id` UUID, `noReceipt` `"TRX-261207-001"`, `total: 24000`, `amountPaid: 50000`, `change: 26000`, `soldAt: "2026-12-07T08:00:00.000Z"`, `items: [{ productId: uuid, productName: "Kopi", price: 12000, qty: 2 }]`).
 - Rejects `total` mismatch (`total: 10000` when `12000 * 2 = 24000`), `amountPaid < total`, `change !== amountPaid - total`.
 - Rejects empty `transactions: []` and `transactions` length `26` (> 25).
@@ -115,11 +118,13 @@ git commit -m "feat(shared): add transaction sync zod schemas and DTO types"
 ### Task 2: PostgreSQL Schema & Drizzle Migration (`apps/api`)
 
 **Files:**
+
 - Create: `apps/api/src/db/schema/transactions.ts`
 - Modify: `apps/api/src/db/schema/index.ts`
 - Create: `apps/api/drizzle/*` (generated migration + meta snapshot)
 
 **Interfaces:**
+
 - Produces in `apps/api/src/db/schema`: `transactions`, `transactionItems` pgTables.
 
 - [ ] **Step 1: Define Drizzle schema in `apps/api/src/db/schema/transactions.ts`**
@@ -166,12 +171,14 @@ git commit -m "feat(api): add transactions and transaction_items schema and migr
 ### Task 3: Transactions Service & Routes (`apps/api`)
 
 **Files:**
+
 - Create: `apps/api/src/services/transactions.service.ts`
 - Create: `apps/api/src/routes/transactions.routes.ts`
 - Modify: `apps/api/src/routes/index.ts`
 - Test: `apps/api/src/test/transactions.test.ts`
 
 **Interfaces:**
+
 - Consumes: `transactions`, `transactionItems` (Task 2); `syncTransactionsSchema`, `listTransactionsSchema` (Task 1).
 - Produces:
   - `syncTransactions(userId: string, input: SyncTransactionsInput): Promise<SyncTransactionsResult>`
@@ -181,6 +188,7 @@ git commit -m "feat(api): add transactions and transaction_items schema and migr
 - [ ] **Step 1: Write the failing API integration tests**
 
 Create `apps/api/src/test/transactions.test.ts` (following `notes.test.ts` helpers):
+
 - Rejects unauthenticated `GET /api/transactions` and `POST /api/transactions/sync` with `401 UNAUTHORIZED` + `no-store`.
 - Rejects untrusted `Origin` / missing `expo-origin` with `403 FORBIDDEN_ORIGIN`.
 - Rejects invalid bodies (`{}`, `transactions: []`, `total` mismatch, unknown `userId`, `>25` items) with `422 VALIDATION_ERROR`.
@@ -226,6 +234,7 @@ git commit -m "feat(api): add idempotent transaction sync and listing endpoints"
 ### Task 4: SQLite v2 Migration, Store Ownership & Sync Store (`apps/mobile`)
 
 **Files:**
+
 - Modify: `apps/mobile/src/lib/db.ts`
 - Modify: `apps/mobile/src/features/kasir/store.ts`
 - Modify: `apps/mobile/src/features/kasir/hooks.ts`
@@ -235,6 +244,7 @@ git commit -m "feat(api): add idempotent transaction sync and listing endpoints"
 - Test: `apps/mobile/src/test/sync-store.test.ts`
 
 **Interfaces:**
+
 - Consumes: `getDb()` (`apps/mobile/src/lib/db.ts`), `SyncTransactionInput` (`@starter/shared/validators/transactions`).
 - Produces:
   - `migrateDb(db: SQLite.SQLiteDatabase): Promise<void>` (exported for testing v0→v2 and v1→v2!)
@@ -248,6 +258,7 @@ git commit -m "feat(api): add idempotent transaction sync and listing endpoints"
 - [ ] **Step 1: Write the failing unit tests in `apps/mobile/src/test/sync-store.test.ts`**
 
 Mock `@/lib/db` (in-memory fake or lightweight mock SQLite adapter recording SQL/state — actually let's check if Node/Jest has a real SQLite or simple stateful mock! Wait: Node 22 built-in `node:sqlite` or a minimal in-memory fake DB implementing `execAsync`, `runAsync`, `getFirstAsync`, `getAllAsync`, `withExclusiveTransactionAsync` — wait: check Node version or write a small fake `SQLiteDatabase`! Actually let's test `migrateDb` SQL steps + `listPendingTransactions` / `markTransactionsSynced` / `countPendingTransactions` behavior):
+
 - Asserts `migrateDb`:
   - When `user_version` is `0`, executes v1 `CREATE TABLE` DDL AND v2 `ALTER TABLE` + index + sets `user_version = 2`.
   - When `user_version` is `1`, skips `CREATE TABLE` and runs ONLY `ALTER TABLE transactions ADD COLUMN sync_status ...`, `ALTER TABLE transactions ADD COLUMN user_id ...`, index, `user_version = 2`.
@@ -296,6 +307,7 @@ git commit -m "feat(mobile): add SQLite v2 sync columns, store ownership, and sy
 ### Task 5: Sync Engine, Hooks & Auto-Sync Runner (`apps/mobile`)
 
 **Files:**
+
 - Create: `apps/mobile/src/features/sync/api.ts`
 - Create: `apps/mobile/src/features/sync/sync.ts`
 - Create: `apps/mobile/src/features/sync/hooks.ts`
@@ -304,6 +316,7 @@ git commit -m "feat(mobile): add SQLite v2 sync columns, store ownership, and sy
 - Test: `apps/mobile/src/test/sync-engine.test.ts`
 
 **Interfaces:**
+
 - Consumes: `listPendingTransactions`, `markTransactionsSynced`, `countPendingTransactions` (Task 4); `apiFetch`, `ApiError` (`@/lib/api/client`); `SyncTransactionsResult` (`@starter/shared/types`); `authClient` (`@/lib/auth-client`).
 - Produces:
   - `syncKeys`: `{ all: ["sync"] as const, pendingCount: (userId: string) => ["sync", "pendingCount", userId] as const }`
@@ -315,6 +328,7 @@ git commit -m "feat(mobile): add SQLite v2 sync columns, store ownership, and sy
 - [ ] **Step 1: Write the failing unit tests in `apps/mobile/src/test/sync-engine.test.ts`**
 
 Mock `@/features/sync/store` and `@/features/sync/api`:
+
 - Pushes pending transactions in batches (e.g. 2 batches of 25 + 5), marks `accepted` and `duplicates` as `synced`, and stops with `stoppedReason: "idle"`.
 - Concurrent `runSync(userId)` calls share the in-flight promise (API called once per batch, never parallel duplicate pushes).
 - Anti-loop: if API returns `200` with `accepted: []` and `duplicates: []` (or omits an ID sent in the batch), stops immediately with `stoppedReason: "unacknowledged"`, marks only acknowledged IDs, sets `lastError`, and does NOT loop again.
@@ -379,6 +393,7 @@ git commit -m "feat(mobile): add offline-first transaction sync engine and auto-
 ### Task 6: Sync Status UI, Maestro Flow & Final Verification
 
 **Files:**
+
 - Create: `apps/mobile/src/features/sync/components/sync-status.tsx`
 - Modify: `apps/mobile/src/app/index.tsx`
 - Modify: `apps/mobile/src/app/laporan.tsx`
@@ -386,12 +401,14 @@ git commit -m "feat(mobile): add offline-first transaction sync engine and auto-
 - Test: `apps/mobile/src/test/sync-status.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `useSyncStatus()` (Task 5), `ReportTransaction.sync_status` (Task 4).
 - Produces: `SyncStatusBanner` component rendered on Home and Laporan.
 
 - [ ] **Step 1: Write the failing UI test in `apps/mobile/src/test/sync-status.test.tsx`**
 
 Mock `@/features/sync/hooks`:
+
 - When `pendingCount === 0` and `!isSyncing`, renders `"Tersinkron"`.
 - When `pendingCount === 3`, renders `"Menunggu sync (3)"` and pressing `"Sync sekarang"` invokes `syncNow`.
 - When `lastError` is present, renders the error alert text.
@@ -418,6 +435,7 @@ Expected: FAIL (`Cannot find module '@/features/sync/components/sync-status'`).
 - [ ] **Step 4: Run full verification checks**
 
 Run:
+
 - `pnpm --filter @starter/mobile test`
 - `pnpm check` (confirm lint, typecheck, all `@starter/api` and `@starter/mobile` tests pass; note pre-existing Windows symlink EPERM on `tests/variant.test.mjs` if unchanged)
 - `pnpm build`

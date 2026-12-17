@@ -1,4 +1,11 @@
-import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from "@jest/globals";
 import { render, screen, userEvent } from "@testing-library/react-native";
 import type { PeriodReportDto } from "@starter/shared/types";
 import LaporanScreen from "@/app/laporan";
@@ -49,6 +56,10 @@ const periodData: PeriodReportDto = {
 };
 
 describe("LaporanScreen", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   beforeEach(() => {
     mockUseDailyReport.mockReturnValue({
       data: dailyData,
@@ -66,6 +77,7 @@ describe("LaporanScreen", () => {
   });
 
   it("switches to 7 Hari, renders period stats, and surfaces export feedback", async () => {
+    jest.useFakeTimers();
     mockExportPeriodReport
       .mockResolvedValueOnce({ ok: true, method: "copied" })
       .mockResolvedValueOnce({
@@ -74,7 +86,9 @@ describe("LaporanScreen", () => {
       });
 
     await render(<LaporanScreen />);
-    const user = userEvent.setup();
+    const user = userEvent.setup({
+      advanceTimers: async (delay) => jest.advanceTimersByTimeAsync(delay),
+    });
 
     expect(screen.getByTestId("mode-day")).toBeTruthy();
     expect(screen.getByTestId("mode-week")).toBeTruthy();
@@ -98,5 +112,6 @@ describe("LaporanScreen", () => {
     expect(screen.getByTestId("export-feedback").props.children).toBe(
       "Terlalu banyak transaksi.",
     );
+    jest.useRealTimers();
   });
 });

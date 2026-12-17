@@ -32,19 +32,21 @@ Setelah Fase 1.1 selesai, pemilik toko baru bisa melihat penjualan per satu hari
 
 1. **Agregasi server + merge `pending` lokal + `Share` CSV teks (TERPILIH)**
    - Server menghitung ringkasan dengan query SQL/service untuk `[from, to)` dan menyediakan endpoint `/export` CSV. Client hanya menambahkan transaksi `pending` lokal ke ringkasan, dan membagikan CSV lewat `React Native Share` (plus fallback salin clipboard jika `Share` gagal/dibatalkan tidak perlu error).
-   - *Trade-off*: Payload sangat kecil dan cepat untuk ratusan transaksi; hasil share berupa teks CSV (bukan file `.csv` terlampir).
+   - _Trade-off_: Payload sangat kecil dan cepat untuk ratusan transaksi; hasil share berupa teks CSV (bukan file `.csv` terlampir).
 2. **Tarik semua transaksi mentah periode ke HP + paket `expo-file-system` / `expo-sharing`**
    - Client mengunduh semua transaksi + item sebulan lalu menghitung dan menulis file `.csv` di HP.
-   - *Trade-off*: File lampiran lebih rapi untuk dibuka langsung di Excel, namun payload jauh lebih besar dan butuh tambahan dependensi native. Ditolak untuk menjaga kesederhanaan Fase 2A.
+   - _Trade-off_: File lampiran lebih rapi untuk dibuka langsung di Excel, namun payload jauh lebih besar dan butuh tambahan dependensi native. Ditolak untuk menjaga kesederhanaan Fase 2A.
 
 ## Rancangan
 
 ### 1. Kontrak (`packages/shared`)
+
 - `packages/shared/src/validators/reports.ts`: tambah `periodReportQuerySchema` (`from: z.iso.datetime()`, `to: z.iso.datetime()`, `utcOffsetMinutes: z.coerce.number().int().min(-840).max(840).default(0)`, `.strict()`, `from < to`, selisih `<= 93 * 86_400_000`).
 - `packages/shared/src/types/api.ts`: tambah `PeriodProductStat` (`{ name: string; qty: number; revenue: number }`), `PeriodDailyRow` (`{ date: string; totalOmzet: number; transactionCount: number }`), dan `PeriodReportDto` (`{ totalOmzet: number; transactionCount: number; averageTicket: number; topProducts: PeriodProductStat[]; dailyBreakdown: PeriodDailyRow[] }`).
 - Tambah helper murni CSV (`packages/shared/src/csv.ts` atau di `packages/shared` subpath `./csv`? Lebih sederhana: di `apps/api` dan `apps/mobile` atau di `@starter/shared/reports` — biar satu sumber kebenaran formatting + escaping, letakkan `formatTransactionsCsv` di `packages/shared/src/csv.ts` dan ekspor sebagai `./csv`).
 
 ### 2. API (`apps/api`)
+
 - `apps/api/src/services/reports.service.ts`:
   - `getPeriodReport(userId, { from, to, utcOffsetMinutes })`:
     - Query `transactions` milik `userId` dalam `[from, to)` + itemnya (`transactionItems`) atau agregasi terstruktur; hitung `totalOmzet`, `transactionCount`, `averageTicket`, `dailyBreakdown` (dikelompokkan ke tanggal lokal `YYYY-MM-DD` memakai `soldAt.getTime() + utcOffsetMinutes * 60_000`, urut tanggal terbaru dulu), dan `topProducts` (urut `qty` desc, `revenue` desc, `name` asc, maks 10).
@@ -56,13 +58,14 @@ Setelah Fase 1.1 selesai, pemilik toko baru bisa melihat penjualan per satu hari
   - `GET /export` → validasi `periodReportQuerySchema`, set header `Content-Type: text/csv; charset=utf-8` dan `Content-Disposition: attachment; filename="laporan-kasir.csv"`, kirim string CSV.
 
 ### 3. Mobile (`apps/mobile`)
+
 - `apps/mobile/src/features/reports/report.ts`:
   - `periodWindow(mode: "week" | "month", now?: Date)`:
     - `"week"`: dari awal hari `now - 6 hari` (00:00 lokal) s.d. akhir hari `now` (`+1 hari 00:00` lokal).
     - `"month"`: dari tanggal 1 bulan `now` (00:00 lokal) s.d. akhir hari `now` (`+1 hari 00:00` lokal). Jika tanggal > 31 atau rentang > 93 hari tidak mungkin terjadi (maks 31 hari).
   - `mergePeriodReport(localPendingOnly, server, utcOffsetMinutes)`:
     - Hanya baris lokal berstatus `pending` yang ditambahkan ke angka `server` saat online (mencegah kebocoran baris `synced` antar akun); saat offline (`server === null`), gunakan seluruh transaksi lokal (`pending` + `synced`) milik `userId`.
-    - *Keputusan desain (trade-off)*: `PeriodReportDto` sengaja dibuat ringkas tanpa mengirim ratusan/ribuan UUID transaksi, sehingga penggabungan `pending` bersifat aditif (`server + pending`). Jika app crash tepat setelah server menerima batch namun sebelum SQLite ditandai `synced`, duplikasi sementara otomatis hilang begitu auto-sync berikutnya menerima `duplicates` dan menandai baris itu `synced`.
+    - _Keputusan desain (trade-off)_: `PeriodReportDto` sengaja dibuat ringkas tanpa mengirim ratusan/ribuan UUID transaksi, sehingga penggabungan `pending` bersifat aditif (`server + pending`). Jika app crash tepat setelah server menerima batch namun sebelum SQLite ditandai `synced`, duplikasi sementara otomatis hilang begitu auto-sync berikutnya menerima `duplicates` dan menandai baris itu `synced`.
     - `dailyBreakdown` hanya menyertakan tanggal yang memiliki minimal 1 transaksi (hari tanpa penjualan tidak di-zero-fill agar daftar di layar mobile tetap ringkas).
 - `apps/mobile/src/features/reports/store.ts`:
   - `getPeriodTransactions(from, to, userId)`: baca SQLite transaksi + item dalam `[from, to)` dengan isolasi `user_id = ? OR user_id IS NULL` (jika `!userId`, kembalikan kosong).
@@ -75,6 +78,7 @@ Setelah Fase 1.1 selesai, pemilik toko baru bisa melihat penjualan per satu hari
   - Pada mode `7 Hari` / `Bulan Ini`: kartu ringkasan (Omzet, Transaksi, Rata-rata), tombol **Ekspor CSV**, daftar **Top 10 Produk Terlaris** (qty + omzet), dan **Rincian Per Hari** (tanggal lokal, jumlah transaksi, omzet).
 
 ### Verifikasi
+
 - API tests (`reports-validator.test.ts`, `reports.test.ts`): validasi `periodReportQuerySchema` (<= 93 hari, offset bounds), `GET /api/reports/summary` (401, 422, isolasi akun, `dailyBreakdown` sesuai `utcOffsetMinutes`, `topProducts` maks 10 & rata-rata akurat), `GET /api/reports/export` (`text/csv`, formula injection escaping `=SUM` -> `'=SUM`).
 - Mobile tests (`report-period.test.ts`): `periodWindow("week"|"month")`, `mergePeriodReport` (server + pending saja, tidak double-count, `synced` lokal diabaikan saat online), `formatTransactionsCsv` escaping, offline fallback tanpa error.
 - Penuh: `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm run doctor`, `pnpm test`.
